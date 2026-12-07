@@ -2,7 +2,7 @@
 
 Set your phone on a tripod, hit a ball and get an instant slow-motion replay. There's no subscription and no account, and everything stays on your device.
 
-See [`docs/PLAN.md`](docs/PLAN.md) for the technology choices, architecture, development phases and rollout.
+See [`docs/PLAN.md`](docs/PLAN.md) for the technology choices, architecture, development phases and rollout. What's left before launch, as a checklist: [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Development
 
