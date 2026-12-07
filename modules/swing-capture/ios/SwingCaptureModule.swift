@@ -222,10 +222,14 @@ public class SwingCaptureModule: Module, CaptureEngineListener {
   // MARK: - Helpers
 
   /// Same shape as expo-modules-core's PermissionResponse, for camera + microphone together.
+  /// The camera is what's required: with the microphone refused the engine records video only (no
+  /// impact trigger), so that still counts as granted. A microphone not asked yet keeps it undetermined
+  /// so the request asks for both.
   private static func permissionResponse() -> [String: Any] {
-    let statuses = [AVCaptureDevice.authorizationStatus(for: .video), AVCaptureDevice.authorizationStatus(for: .audio)]
-    let granted = statuses.allSatisfy { $0 == .authorized }
-    let undetermined = statuses.contains(.notDetermined)
+    let video = AVCaptureDevice.authorizationStatus(for: .video)
+    let audio = AVCaptureDevice.authorizationStatus(for: .audio)
+    let granted = video == .authorized && audio != .notDetermined
+    let undetermined = video == .notDetermined || audio == .notDetermined
     let status = granted ? "granted" : (undetermined ? "undetermined" : "denied")
     return ["status": status, "granted": granted, "canAskAgain": granted || undetermined, "expires": "never"]
   }

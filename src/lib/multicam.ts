@@ -1,5 +1,6 @@
 import type { CameraView } from '../../modules/swing-capture/src/SwingCapture.types';
 
+import { BUTTON_LEAD_MS, IMPACT_LEAD_MS, isPressSource } from './replay-start';
 import type { Angle, Swing } from './swing-library';
 
 /**
@@ -53,14 +54,23 @@ export function angleLink(swing: Pick<Swing, 'anchorOffsetMs'>, angle: Angle): L
   };
 }
 
-/** The moment two different swings are lined up on: impact if known, else the trigger. */
-export const swingAnchorMs = (s: Pick<Swing, 'impactOffsetMs' | 'anchorOffsetMs'>) =>
-  s.impactOffsetMs ?? s.anchorOffsetMs ?? 0;
+type AnchorClip = Pick<Swing, 'impactOffsetMs' | 'anchorOffsetMs'> & { source?: Swing['source'] };
+
+/**
+ * The moment two different swings are lined up on: impact if known. A button save's anchor is the
+ * press, after the finish, so impact is estimated with the same leads the replay uses (otherwise an
+ * impact save next to a button save would be seconds apart). Other triggers (wrist) are at impact.
+ */
+export const swingAnchorMs = (s: AnchorClip) => {
+  if (s.impactOffsetMs != null) return s.impactOffsetMs;
+  if (s.anchorOffsetMs == null) return 0;
+  return isPressSource(s.source) ? s.anchorOffsetMs - (BUTTON_LEAD_MS - IMPACT_LEAD_MS) : s.anchorOffsetMs;
+};
 
 /** Swing [b] following swing [a], lined up on their impacts, nudged by [nudgeMs]. */
 export function compareLink(
-  a: Pick<Swing, 'impactOffsetMs' | 'anchorOffsetMs'>,
-  b: Pick<Swing, 'impactOffsetMs' | 'anchorOffsetMs' | 'durationMs' | 'fps'>,
+  a: AnchorClip,
+  b: AnchorClip & Pick<Swing, 'durationMs' | 'fps'>,
   nudgeMs = 0
 ): Link {
   return {

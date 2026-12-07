@@ -122,7 +122,12 @@ export function DrawingOverlay({
       onResponderTerminationRequest={() => false}
       onResponderGrant={onGrant}
       onResponderMove={onMove}
-      onResponderRelease={onRelease}>
+      onResponderRelease={onRelease}
+      // The system can still take the touch (edge swipe, Control Centre): drop the stroke in progress.
+      onResponderTerminate={() => {
+        start.current = null;
+        setDraft(null);
+      }}>
       {/* Children never take touches, so locationX/Y stay relative to this view. */}
       <View style={StyleSheet.absoluteFill} pointerEvents="none">
         {grid && rect.width > 0 && <Grid rect={rect} />}

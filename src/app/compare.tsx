@@ -93,7 +93,7 @@ function Compare({ a, b }: { a: Swing; b: Swing }) {
     }
   };
 
-  const lined = a.impactOffsetMs != null && b.impactOffsetMs != null ? 'impact' : 'the save';
+  const lined = a.impactOffsetMs != null && b.impactOffsetMs != null ? 'impact' : 'impact (estimated)';
   const nudgeLabel = `${nudgeMs > 0 ? '+' : ''}${nudgeMs.toFixed(1)} ms`;
 
   return (

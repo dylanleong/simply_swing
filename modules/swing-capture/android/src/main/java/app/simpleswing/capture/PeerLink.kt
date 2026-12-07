@@ -654,6 +654,25 @@ class PeerLink(private val context: Context, private val clipsDir: () -> File, p
       PeerProtocol.write(out, m)
     }
 
+    /**
+     * Sends a last message (a refusal), then hangs up without a TCP reset: shuts our output (FIN) and
+     * drains input until the peer hangs up or a second passes. Closing at once, with the peer's next frame
+     * still unread (the main phone sends STATE right after its HELLO), resets the link, and the reset
+     * discards the refusal before the peer reads it: the main phone then never hears "wrong code" and
+     * redials every second. Runs on this connection's reader thread.
+     */
+    private fun sendAndHangUp(m: PeerMessage, reason: String) {
+      runCatching {
+        write(m)
+        socket.shutdownOutput()
+        val deadline = SystemClock.elapsedRealtime() + 1_000
+        socket.soTimeout = 1_000
+        val sink = ByteArray(4096)
+        while (SystemClock.elapsedRealtime() < deadline && input.read(sink) >= 0) Unit
+      }
+      close(reason)
+    }
+
     fun close(reason: String) {
       if (!closed.compareAndSet(false, true)) return
       runCatching { socket.close() }
@@ -685,9 +704,8 @@ class PeerLink(private val context: Context, private val clipsDir: () -> File, p
       }
       if (m.version != PeerProtocol.VERSION) {
         // Answer with our HELLO so the main phone can tell the user to update, then hang up.
-        runCatching { write(PeerMessage.Hello(PeerProtocol.VERSION, PeerRole.CAMERA.jsName, deviceName(), "android", 0, view)) }
         host.onError("E_PEER_VERSION", "Update SimpleSwing on both phones to use them together.")
-        close("version ${m.version}")
+        sendAndHangUp(PeerMessage.Hello(PeerProtocol.VERSION, PeerRole.CAMERA.jsName, deviceName(), "android", 0, view), "version ${m.version}")
         return
       }
       val refusal = synchronized(pairingLock) {
@@ -700,8 +718,7 @@ class PeerLink(private val context: Context, private val clipsDir: () -> File, p
       }
       if (refusal != null) {
         Log.w(TAG, "Refused pairing from $remote: $refusal")
-        runCatching { write(PeerMessage.Reject("", refusal)) }
-        close("pairing refused")
+        sendAndHangUp(PeerMessage.Reject("", refusal), "pairing refused")
         return
       }
       // Gone from the waiting set means stop() or the pairing timeout closed us meanwhile.

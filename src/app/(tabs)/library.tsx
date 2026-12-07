@@ -3,6 +3,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AboveTabBar } from '@/components/above-tab-bar';
 import { SwingBrowser } from '@/components/swing-browser';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -26,6 +27,12 @@ export default function LibraryScreen() {
   const [selected, setSelected] = useState<Set<string> | null>(null);
   const selecting = selected !== null;
   const shown = useMemo(() => filterSwings(swings ?? [], filter), [swings, filter]);
+  // What's selected and still on screen: a filter change (or a reload) can hide selected swings, and
+  // Delete must never remove swings the golfer can't see.
+  const picked = useMemo(() => {
+    if (!selected) return [];
+    return shown.filter((s) => selected.has(s.id)).map((s) => s.id);
+  }, [selected, shown]);
 
   // The previous list stays on screen while the folder is re-read.
   const reload = useCallback(() => {
@@ -61,8 +68,9 @@ export default function LibraryScreen() {
   const allSelected = selecting && shown.length > 0 && shown.every((s) => selected.has(s.id));
 
   const confirmDelete = () => {
-    if (!selected || selected.size === 0) return;
-    const count = selected.size;
+    if (picked.length === 0) return;
+    const ids = picked;
+    const count = ids.length;
     Alert.alert(
       `Delete ${count} swing${count === 1 ? '' : 's'}?`,
       'This removes the clips from your phone.',
@@ -72,7 +80,7 @@ export default function LibraryScreen() {
           text: 'Delete',
           style: 'destructive',
           onPress: () => {
-            const ok = deleteSwings([...selected]);
+            const ok = deleteSwings(ids);
             setSelected(null);
             reload();
             if (!ok) alertDeleteFailed(count);
@@ -89,7 +97,7 @@ export default function LibraryScreen() {
           <View style={styles.header}>
             <HeaderButton label="Cancel" onPress={() => setSelected(null)} />
             <ThemedText type="smallBold" style={styles.selectTitle}>
-              {selected.size === 0 ? 'Select swings' : `${selected.size} selected`}
+              {picked.length === 0 ? 'Select swings' : `${picked.length} selected`}
             </ThemedText>
             <HeaderButton
               label={allSelected ? 'None' : 'All'}
@@ -118,22 +126,22 @@ export default function LibraryScreen() {
         />
         )}
         {selecting && (
-          <View style={[styles.deleteBar, { backgroundColor: theme.background }]}>
+          <AboveTabBar style={[styles.deleteBar, { backgroundColor: theme.background }]}>
             <Pressable
               accessibilityRole="button"
-              disabled={selected.size === 0}
+              disabled={picked.length === 0}
               onPress={confirmDelete}
               style={({ pressed }) => [
                 styles.deleteButton,
-                { backgroundColor: theme.danger, opacity: selected.size === 0 ? 0.4 : pressed ? 0.7 : 1 },
+                { backgroundColor: theme.danger, opacity: picked.length === 0 ? 0.4 : pressed ? 0.7 : 1 },
               ]}>
               <ThemedText style={styles.deleteLabel}>
-                {selected.size === 0
+                {picked.length === 0
                   ? 'Tap swings to select'
-                  : `Delete ${selected.size} swing${selected.size === 1 ? '' : 's'}`}
+                  : `Delete ${picked.length} swing${picked.length === 1 ? '' : 's'}`}
               </ThemedText>
             </Pressable>
-          </View>
+          </AboveTabBar>
         )}
       </SafeAreaView>
     </ThemedView>

@@ -33,6 +33,19 @@ CHUNK = 64 * 1024
 HELLO, PING, PONG, STATE, TRIGGER, REJECT, CLIP, DATA, DONE, BYE = range(1, 11)
 
 
+def hang_up(conn: socket.socket) -> None:
+    """Close like the apps do after a refusal: FIN, then drain until the other side hangs up (max 1 s).
+    A plain close() with the main phone's STATE still unread sends a TCP reset, which discards the REJECT."""
+    try:
+        conn.shutdown(socket.SHUT_WR)
+        conn.settimeout(1)
+        while conn.recv(4096):
+            pass
+    except OSError:
+        pass
+    conn.close()
+
+
 def now_us() -> int:
     return time.monotonic_ns() // 1000
 
@@ -80,7 +93,7 @@ def run_camera(args) -> None:
             if kind != HELLO or m.get('role') != 'main' or m.get('code') != args.code:
                 print(f'camera: refused pairing (code {m.get("code") if kind == HELLO else None!r})')
                 link.send(REJECT, dict(id='', reason='code'))
-                conn.close()
+                hang_up(conn)
                 continue
             print(f'camera: paired with {m.get("name")} ({m.get("platform")}, v{m.get("v")})')
             link.send(HELLO, dict(v=VERSION, role='camera', name='Fake camera', platform='script', fps=120, view=args.view))

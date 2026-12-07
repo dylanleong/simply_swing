@@ -2,6 +2,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 
 import { DELETE_ORDER, isSwingId, planSwingDir, type SwingFileSet } from './swing-files';
 import { parseSwing, swingsToPrune, type AngleFile, type Swing } from './swing-library';
+import { writeTextSafely } from './safe-write';
 import { parseNotes, type SwingNotes } from './swing-notes';
 
 /*
@@ -206,7 +207,7 @@ export function setAngleNudge(id: string, nudgeMs: number): boolean {
     return true; // Unreadable: the angle isn't shown anyway.
   }
   try {
-    sidecar.write(JSON.stringify({ ...meta, nudgeMs }));
+    writeTextSafely(sidecar, JSON.stringify({ ...meta, nudgeMs }));
     invalidateLibrary();
     return true;
   } catch {
@@ -219,7 +220,7 @@ export function updateSwingNotes(id: string, patch: Partial<SwingNotes>): SwingN
   const file = new File(swingsDir(), `${id}.user.json`);
   const next = { ...parseNotes(readText(file)), ...patch };
   try {
-    file.write(JSON.stringify(next));
+    writeTextSafely(file, JSON.stringify(next));
     invalidateLibrary();
     return next;
   } catch {

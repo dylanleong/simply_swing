@@ -32,7 +32,11 @@ export default function RootLayout() {
           <Stack.Screen name="camera-mode" options={{ headerShown: false }} />
           <Stack.Screen name="compare-pick" options={{ title: 'Compare with…' }} />
           <Stack.Screen name="compare" options={{ title: 'Compare' }} />
-          <Stack.Screen name="help" options={{ title: 'Help & tips' }} />
+          <Stack.Screen
+            name="help"
+            // Opened from Settings, Capture and review: just the chevron (the tab group has no title to show).
+            options={{ title: 'Help & tips', headerBackButtonDisplayMode: 'minimal' }}
+          />
         </Stack>
       </ThemeProvider>
     </GestureHandlerRootView>

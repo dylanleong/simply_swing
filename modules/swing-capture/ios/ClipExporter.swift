@@ -29,21 +29,30 @@ enum ClipExporter {
     else { throw CaptureException("Could not create video track") }
     let audioTrack = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
 
-    // Chunks follow each other within a frame, so laying them end to end keeps clip time ≈ capture time - first.start.
+    // Each chunk goes at its own capture time (clip time = capture time - first.start), so a chunk that
+    // was lost leaves a gap rather than shifting everything after it, and the impact / anchor offsets stay
+    // exact. Only the video's span is used: a chunk's audio can run on past its last frame (that audio
+    // also starts the next chunk), and the asset's duration would then push each join a little late.
     var cursor = CMTime.zero
+    var audioInserted = false
     for chunk in chunks {
       let asset = AVURLAsset(url: chunk.url)
-      let duration = try await asset.load(.duration)
-      guard duration.isNumeric, duration > .zero else { continue }
-      let range = CMTimeRange(start: .zero, duration: duration)
-      if let src = try await asset.loadTracks(withMediaType: .video).first {
-        try videoTrack.insertTimeRange(range, of: src, at: cursor)
+      guard let video = try await asset.loadTracks(withMediaType: .video).first else { continue }
+      let videoRange = try await video.load(.timeRange)
+      guard videoRange.duration.isNumeric, videoRange.duration > .zero else { continue }
+      let at = max(CMTime(seconds: chunk.start - first.start, preferredTimescale: 600_000), cursor)
+      try videoTrack.insertTimeRange(videoRange, of: video, at: at)
+      if let audioTrack, let audio = try await asset.loadTracks(withMediaType: .audio).first {
+        let audioRange = try await audio.load(.timeRange).intersection(videoRange)
+        if audioRange.duration.isNumeric, audioRange.duration > .zero,
+           (try? audioTrack.insertTimeRange(audioRange, of: audio, at: at + (audioRange.start - videoRange.start))) != nil {
+          audioInserted = true
+        }
       }
-      if let audioTrack, let src = try await asset.loadTracks(withMediaType: .audio).first {
-        try? audioTrack.insertTimeRange(range, of: src, at: cursor)
-      }
-      cursor = cursor + duration
+      cursor = at + videoRange.duration
     }
+    // No microphone (refused, or video-only): an empty audio track can make the passthrough export fail.
+    if let audioTrack, !audioInserted { composition.removeTrack(audioTrack) }
     videoTrack.preferredTransform = transform
 
     let total = cursor.seconds

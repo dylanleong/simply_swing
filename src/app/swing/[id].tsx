@@ -118,11 +118,14 @@ function Review({ swing }: { swing: Swing }) {
   };
 
   const undo = () => {
-    // This visit's drawings first, then older ones from the clip on screen.
-    const clip = history[history.length - 1] ?? (showA && notes.drawings.a.length ? 'a' : 'b');
-    if (notes.drawings[clip].length === 0) return;
+    // Only ever a clip on screen: this visit's latest drawing there first, then older ones.
+    const onScreen = (c: keyof Drawings) => (c === 'a' ? showA : showB) && notes.drawings[c].length > 0;
+    let i = history.length - 1;
+    while (i >= 0 && !onScreen(history[i])) i--;
+    const clip: keyof Drawings | null = i >= 0 ? history[i] : onScreen('a') ? 'a' : onScreen('b') ? 'b' : null;
+    if (!clip) return;
     saveNotes({ drawings: { ...notes.drawings, [clip]: notes.drawings[clip].slice(0, -1) } });
-    setHistory((h) => h.slice(0, -1));
+    if (i >= 0) setHistory((h) => h.filter((_, j) => j !== i));
   };
 
   const drawingCount = notes.drawings.a.length + notes.drawings.b.length;

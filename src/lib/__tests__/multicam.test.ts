@@ -109,9 +109,17 @@ describe('compareLink', () => {
     expect(link).toMatchObject({ durationSec: 4.5, fps: 240 });
   });
 
-  it('falls back to the trigger for button saves, and applies the nudge', () => {
+  it('falls back to the trigger when the source is unknown, and applies the nudge', () => {
     const b = { impactOffsetMs: null, anchorOffsetMs: 6000, durationMs: 6300, fps: 120 };
     expect(compareLink(a, b, -100).shiftSec).toBeCloseTo(2.9);
+  });
+
+  it('estimates impact for a button save so it lines up with an impact save', () => {
+    const b = { impactOffsetMs: null, anchorOffsetMs: 6000, durationMs: 6300, fps: 120, source: 'manual' as const };
+    // Press at 6.0 s → impact estimated 2.3 s earlier (3.5 s replay lead − 1.2 s impact lead) = 3.7 s.
+    expect(compareLink(a, b).shiftSec).toBeCloseTo(0.7);
+    // A wrist trigger is at impact already.
+    expect(compareLink(a, { ...b, source: 'wrist' as const }).shiftSec).toBeCloseTo(3.0);
   });
 
   it('clamps to the second clip', () => {

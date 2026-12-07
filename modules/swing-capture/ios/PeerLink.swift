@@ -428,7 +428,7 @@ final class PeerLink {
     let now = ProcessInfo.processInfo.systemUptime
     let refuse = { (reason: String) in
       c.refused = true
-      c.send(.reject(id: "", reason: reason)) { _ in c.close("refused: \(reason)") }
+      c.sendAndHangUp(.reject(id: "", reason: reason), reason: "refused: \(reason)")
     }
     // stop() closed us, or the role changed, while this HELLO was on its way: never pair now.
     guard role == .camera, unauthenticated.contains(where: { $0 === c }) else {
@@ -444,7 +444,7 @@ final class PeerLink {
       // Our HELLO tells an older or newer main phone about the mismatch too, so both phones say so.
       host?.peerError(code: "E_PEER_VERSION", message: "Update SimpleSwing on both phones to use them together.")
       c.refused = true
-      c.send(helloMessage()) { _ in c.close("version \(version)") }
+      c.sendAndHangUp(helloMessage(), reason: "version \(version)")
       return
     }
     // Lockout check, code compare and lockout set happen together on `queue`, which every
@@ -540,6 +540,15 @@ final class PeerLink {
           self.startListening(port: nil)
         } else {
           self.host?.peerError(code: "E_PEER_LISTEN", message: "Couldn't open the link for the main phone.")
+        }
+      case let .waiting(error):
+        // Local Network refused: the listener waits for ever and the main phone never finds this one.
+        NSLog("SwingPeerLink: listener waiting: \(error)")
+        if case let .dns(code) = error, code == Self.dnsPolicyDenied {
+          self.host?.peerError(
+            code: "E_PEER_PERMISSION",
+            message: "Allow Local Network for SimpleSwing in Settings so your other phone can find this one."
+          )
         }
       default:
         break
@@ -889,6 +898,19 @@ final class PeerLink {
           completion?(true)
         }
       })
+    }
+
+    /// Sends a last message (a refusal), then hangs up without a TCP reset: our side ends with a FIN and
+    /// reading carries on (frames are ignored, the connection is `refused`) until the peer hangs up or a
+    /// second passes. Cancelling at once, with the peer's next frame still unread (the main phone sends
+    /// STATE right after its HELLO), resets the link, and the reset discards the refusal before the peer
+    /// reads it: the main phone then never hears "wrong code" and redials every second.
+    func sendAndHangUp(_ message: PeerMessage, reason: String) {
+      send(message) { [weak self] ok in
+        guard let self, ok, !self.closed else { return }
+        self.nw.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .idempotent)
+        self.link?.queue.asyncAfter(deadline: .now() + 1) { [weak self] in self?.close(reason) }
+      }
     }
 
     func close(_ reason: String) {

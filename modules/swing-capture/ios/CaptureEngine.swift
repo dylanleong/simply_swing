@@ -128,15 +128,21 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     let chime: Bool
     /// Rotation that shows the clip upright, from how the device was held when it was triggered.
     let rotation: Int
+    /// Upright size, from the format recording when it was triggered (a reconfigure mid-export can't change it).
+    let size: (width: Int, height: Int)
     var rotateRequested = false
     var exporting = false
 
-    init(source: TriggerSource, window: ClipWindow, fps: Int, id: String, rotation: Int, forPeer: Bool = false, chime: Bool = false) {
+    init(
+      source: TriggerSource, window: ClipWindow, fps: Int, id: String, rotation: Int,
+      size: (width: Int, height: Int), forPeer: Bool = false, chime: Bool = false
+    ) {
       self.source = source
       self.window = window
       self.fps = fps
       self.id = id
       self.rotation = rotation
+      self.size = size
       self.forPeer = forPeer
       self.chime = chime && !forPeer
     }
@@ -270,6 +276,7 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
       fps: _activeFps,
       id: "swing_\(Int64(Date().timeIntervalSince1970 * 1000))",
       rotation: _previewRotation,
+      size: Self.uprightSize(format: _format, rotation: _previewRotation),
       chime: cfg.savedSound
     )
     _state = .triggered
@@ -291,7 +298,10 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
       lock.unlock()
       return false
     }
-    let clip = PendingClip(source: .manual, window: window, fps: _activeFps, id: id, rotation: _previewRotation, forPeer: true)
+    let clip = PendingClip(
+      source: .manual, window: window, fps: _activeFps, id: id, rotation: _previewRotation,
+      size: Self.uprightSize(format: _format, rotation: _previewRotation), forPeer: true
+    )
     _state = .triggered
     let format = _format
     lock.unlock()
@@ -347,6 +357,9 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     if !standby && Self.micAllowed { Self.applyAudioSession(force: true) }
     do {
       try setUpSession(fps: standby ? Self.standbyFps : cfg.fps, sharp: cfg.sharpMode, withAudio: !standby)
+    } catch let e as SetupError {
+      fail(code: e.code, message: e.message)
+      return
     } catch {
       fail(code: "E_CAMERA", message: error.localizedDescription)
       return
@@ -365,9 +378,18 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     setState(standby ? .standby : .armed)
   }
 
+  /// Setup failures the golfer can act on, with the same codes as Android (E_CAMERA otherwise).
+  private struct SetupError: Error {
+    let code: String
+    let message: String
+  }
+
   private func setUpSession(fps requested: Int, sharp: Bool, withAudio: Bool) throws {
+    if AVCaptureDevice.authorizationStatus(for: .video) != .authorized {
+      throw SetupError(code: "E_PERMISSION", message: "Camera access is off for SimpleSwing")
+    }
     guard let device = device ?? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) else {
-      throw CaptureException("No back camera found")
+      throw SetupError(code: "E_NO_CAMERA", message: "No back camera found")
     }
     self.device = device
 
@@ -696,13 +718,15 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
   /// Saves `clip` from `chunks` (held in `recorder` until this calls release()).
   private func export(_ clip: PendingClip, window: ClipWindow, chunks: [ChunkRecorder.Chunk], from recorder: ChunkRecorder) {
     let url = (clip.forPeer ? peerDir : clipsDir).appendingPathComponent("\(clip.id).mp4")
+    // Keep saving if the app is sent to the background mid-export, rather than losing the swing.
+    let background = BackgroundTask.begin("SwingExport")
     Task {
       do {
         let written = try await ClipExporter.export(
           chunks: chunks, window: window, to: url, transform: Orientation.transform(for: clip.rotation), thumbnail: !clip.forPeer
         )
         if clip.forPeer {
-          let size = self.uprightSize(rotation: clip.rotation)
+          let size = clip.size
           self.peers.sendClip(
             id: clip.id,
             file: written.url,
@@ -725,6 +749,7 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
       }
       self.queue.async {
         recorder.release()
+        background.end()
         guard self.pending === clip else { return }
         self.pending = nil
         if self.state == .exporting { self.setState(.armed) }
@@ -732,9 +757,8 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     }
   }
 
-  /// The active format's size as a clip turned by `rotation` is shown (any thread).
-  private func uprightSize(rotation: Int) -> (width: Int, height: Int) {
-    let format = locked { _format }
+  /// A format's size as a clip turned by [rotation] is shown (0 × 0 if unknown). Pure: callers hold the lock.
+  private static func uprightSize(format: [String: Any]?, rotation: Int) -> (width: Int, height: Int) {
     let width = format?["width"] as? Int ?? 0
     let height = format?["height"] as? Int ?? 0
     return Orientation.uprightSize(width: width, height: height, rotation: rotation)
@@ -746,7 +770,7 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     if clip.source == .impact || clip.source == .wrist, let anchorUs = PeerProtocol.micros(fromSeconds: clip.window.anchor) {
       tempo = tempos.near(anchorUs)
     }
-    let size = uprightSize(rotation: clip.rotation)
+    let size = clip.size
     let info: [String: Any?] = [
       "id": clip.id,
       "uri": written.url.absoluteString,
@@ -932,16 +956,22 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
   }
 
   private static func maxFps(_ format: AVCaptureDevice.Format) -> Int {
-    Int(format.videoSupportedFrameRateRanges.map(\.maxFrameRate).max() ?? 0)
+    Int((format.videoSupportedFrameRateRanges.map(\.maxFrameRate).max() ?? 0).rounded())
+  }
+
+  /// Whether one of the format's ranges contains [fps]: setting a frame duration outside them raises an
+  /// Objective-C exception (a crash), and a format's ranges needn't start at 1.
+  private static func supports(_ format: AVCaptureDevice.Format, fps: Int) -> Bool {
+    format.videoSupportedFrameRateRanges.contains { Double(fps) >= $0.minFrameRate - 0.01 && Double(fps) <= $0.maxFrameRate + 0.01 }
   }
 
   /// Highest fps ≤ requested the camera sustains; among those formats the largest, least power-hungry.
   private static func bestFormat(_ device: AVCaptureDevice, requestedFps: Int) throws -> (AVCaptureDevice.Format, Int) {
     let formats = candidateFormats(device)
     guard let fps = formats.map({ min(maxFps($0), requestedFps) }).max(), fps > 0 else {
-      throw CaptureException("No usable video format on this camera")
+      throw SetupError(code: "E_NO_FORMAT", message: "No usable video format on this camera")
     }
-    let usable = formats.filter { maxFps($0) >= fps }
+    let usable = formats.filter { supports($0, fps: fps) }
     let best = usable.max { a, b in
       let da = CMVideoFormatDescriptionGetDimensions(a.formatDescription)
       let db = CMVideoFormatDescriptionGetDimensions(b.formatDescription)
@@ -950,7 +980,7 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
       if areaA != areaB { return areaA < areaB }
       return maxFps(a) > maxFps(b) // prefer the format that doesn't overshoot (less power)
     }
-    guard let best else { throw CaptureException("No usable video format on this camera") }
+    guard let best else { throw SetupError(code: "E_NO_FORMAT", message: "No usable video format on this camera") }
     return (best, fps)
   }
 

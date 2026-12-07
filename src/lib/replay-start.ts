@@ -14,6 +14,8 @@ export const BUTTON_LEAD_MS = 3500;
 /** Triggers pressed after the swing, so their anchor is after it. */
 const PRESS_SOURCES: readonly TriggerSource[] = ['manual', 'volumeKey', 'watch'];
 
+export const isPressSource = (source: TriggerSource | null | undefined) => source != null && PRESS_SOURCES.includes(source);
+
 export type ReplayClip = {
   impactOffsetMs: number | null;
   anchorOffsetMs: number | null;
@@ -30,7 +32,7 @@ export function replayStartMs(clip: ReplayClip, lookbackSec: number | null = nul
   if (clip.impactOffsetMs != null) {
     start = clip.impactOffsetMs - IMPACT_LEAD_MS;
   } else if (clip.anchorOffsetMs != null) {
-    const pressed = clip.source != null && PRESS_SOURCES.includes(clip.source);
+    const pressed = isPressSource(clip.source);
     const lead = pressed ? Math.min(BUTTON_LEAD_MS, lookbackSec != null ? lookbackSec * 1000 : BUTTON_LEAD_MS) : IMPACT_LEAD_MS;
     start = clip.anchorOffsetMs - lead;
   } else {

@@ -8,6 +8,7 @@ import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { AppState, Pressable, StyleSheet, View, type LayoutRectangle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AboveTabBar } from '@/components/above-tab-bar';
 import { CaptureHelp } from '@/components/capture-help';
 import { GolferBox, type PreviewFrame } from '@/components/golfer-box';
 import { LevelIndicator } from '@/components/level-indicator';
@@ -641,10 +642,11 @@ function Recorder() {
       </SafeAreaView>
 
       {/* Bottom: camera-style controls, kept to the edge so the frame stays clear (a column on the right of a tablet on its side). */}
-      <View
-        style={sideColumn ? styles.sideBar : styles.bottom}
+      <AboveTabBar
+        style={sideColumn ? styles.sideBarHost : styles.bottomHost}
         pointerEvents="box-none"
         onLayout={(e) => setBottomBarTop(e.nativeEvent.layout.y)}>
+        <View style={sideColumn ? styles.sideBar : styles.bottom} pointerEvents="box-none">
         <Pressable
           accessibilityRole="switch"
           accessibilityState={{ checked: settings.soundTrigger }}
@@ -699,7 +701,8 @@ function Recorder() {
             </View>
           )}
         </Pressable>
-      </View>
+        </View>
+      </AboveTabBar>
 
       <CaptureHelp visible={showHelp} onClose={closeHelp} lookbackSec={settings.lookbackSec} />
       <ClubPicker
@@ -805,11 +808,10 @@ const styles = StyleSheet.create({
   standbyText: { color: '#fff', textAlign: 'center' },
   levels: { alignSelf: 'flex-start', backgroundColor: SCRIM, borderRadius: Spacing.two, padding: Spacing.two, gap: 2 },
   levelText: { color: '#fff', fontSize: 12, lineHeight: 16 },
+  // Hosts pin the controls to the edge and keep them clear of the iOS tab bar (AboveTabBar).
+  bottomHost: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  sideBarHost: { position: 'absolute', top: 0, right: 0, bottom: 0, width: SIDE_COLUMN },
   bottom: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -818,11 +820,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.35)',
   },
   sideBar: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    width: SIDE_COLUMN,
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     gap: Spacing.five,

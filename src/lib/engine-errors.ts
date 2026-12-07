@@ -11,6 +11,8 @@ const FRIENDLY: Record<string, string> = {
   E_EXPORT: 'Couldn’t save that swing. Try again.',
   E_EXPORT_TIMEOUT: 'Saving took too long and was stopped. Try again.',
   E_SESSION: 'The camera session failed. Leave and reopen Capture.',
+  E_NO_CAMERA: 'This device has no back camera SimpleSwing can use.',
+  E_NO_FORMAT: 'This camera can’t record video SimpleSwing can use.',
 };
 
 /** Codes whose native message already says what to do (which camera is busy, say). */

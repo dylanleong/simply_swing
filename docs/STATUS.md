@@ -297,6 +297,31 @@ The simulator has no camera, so it only checks that the app launches and the JS 
 - **"Multiple commands produce …/SimpleSwingWatch.app/PrivacyInfo.xcprivacy".** React Native's privacy-manifest aggregation (Podfile `post_install`) adds the phone's manifest to every plain-application target, and apple-targets' watch app is one. `plugins/with-watch-privacy-fix.js` appends a Podfile step that takes it back out of watchOS targets; the watch keeps its own `targets/watch/PrivacyInfo.xcprivacy`.
 - **Warnings left on purpose:** Swift 6 `Sendable` warnings in `CaptureEngine.swift` (the export `Task` reads `PendingClip`/engine state off the engine queue) and `PeerLink.swift` (device name hop). Review them for real races rather than silencing with `@unchecked Sendable`.
 
+### Simulator audit (2026-12-07)
+
+Driven with an XCUITest runner on the iPhone 18 Pro simulator (iOS 27.2) with generated test swings (portrait, landscape, two-angle, every trigger source, notes). The simulator has no camera, microphone or motion, so capture itself is untested.
+
+- **Worked:** permission flow (mic prompt, Photos add-only prompt); library sessions, tags, favourite / angle badges, tempo, landscape tile; review (two angles in step, Tag, Draw, solo angle, undo, ⋯ sheet); Save to Photos side-by-side export (1456×1280, ×4 slow motion, lands in Photos); Share sheet; Compare; filter; multi-delete (all six files of a swing); Settings persist across a relaunch; Devices; Help; camera mode (pairing code shown).
+- **Fixed from the audit** (simulator, plus code review of `src/` and the iOS native code):
+  - iOS tab bar covered Capture's AUTO / SAVE / last swing and the Swings delete bar (`AboveTabBar`, `src/components/above-tab-bar.tsx`).
+  - Refusing only the microphone left Capture stuck on the permission screen (iOS now needs the camera only; video-only recording).
+  - A selection hidden by a filter was still deleted (`library.tsx` deletes only what's shown).
+  - Notes, angle nudge and settings are written via a temp file (`src/lib/safe-write.ts`): a full disk could truncate notes, drop a favourite, then auto-delete would remove that swing.
+  - Compare lines a button save up on an estimated impact, not the press (`swingAnchorMs`).
+  - Review undo only touches an angle on screen; a system gesture mid-stroke no longer leaves a stuck draft line; a touch during dimming can't leave the screen dark.
+  - Help's back button read "(tabs)".
+  - iOS native: clips are stitched at each chunk's capture time (no drift at joins, lost chunks leave a gap), an empty audio track is dropped (video-only export), clip size is taken at trigger time, exports get background time, formats must support the frame rate (an unsupported one raised an exception), setup reports `E_PERMISSION` / `E_NO_CAMERA` / `E_NO_FORMAT`, and a refused Local Network on the camera phone reports `E_PEER_PERMISSION`.
+- **Second camera, two simulators running the app** (iPhone 18 Pro as main, iPhone Air as camera, same Mac):
+  - Worked: Bonjour discovery lists the camera phone; wrong code → "That code doesn't match" and the code prompt again; right code → connected, in sync ±1 ms; quitting the camera app → main shows searching, and re-entering camera mode reconnects with the saved code (nothing retyped); Stop camera mode → main back to searching. Also against `scripts/multicam-peer.py`: a wrong code locks pairing out for 2 s (`wait`).
+  - **Fixed:** a wrong code was never reported; the main phone redialled every second showing "Connecting…". The main phone sends STATE right after its HELLO; the camera read only the HELLO, refused, and closed with STATE unread, so the OS reset the link and the reset discarded the REJECT. iOS, Android and the script now send the refusal, half-close (FIN) and drain until the main phone hangs up (1 s at most): `sendAndHangUp` in both `PeerLink`s, `hang_up` in the script. iOS verified as above; the Kotlin change is uncompiled (no JDK on the Mac): build Android before relying on it.
+  - Not testable without cameras: a swing saved on both, the clip transfer, `.b.mp4` / `.b.json`, alignment in review.
+- **Still to check on a device** (from the review; not changed blind):
+  - Frame drops and audio clicks at the ~1 s chunk joins at 120/240 fps (a new `AVAssetWriter` is built on the capture queue each second). If seen, move to one writer with fragmented-MP4 segments.
+  - iPad: a 180° turn may not re-run `layoutSubviews` (preview upside down, clips 180° off); the preview's rotation may not apply until the connection exists (landscape start).
+  - Recorder settings are read before the session runs (silent clips if audio settings come back nil); export may start before an earlier chunk finishes writing; a trigger racing a reconfigure can drop a clip.
+  - iOS is silent when a call or another app takes the camera (Android reports `E_CAMERA_BUSY`).
+  - JS: second-camera auto-reconnect can override a manual pairing; a clamped second player re-seeks every 200 ms; the level bar leans the same way for both tilts in landscape; review remounts (resetting Save/Share) when an angle arrives mid-export; SAVE during the cooldown gives no feedback.
+
 ### Verify on the first device run
 
 - [ ] **Orientation:** on the iPhone the preview is portrait and the saved clips are upright (track transform from `PendingClip.rotation`, 90°). On the iPad turned landscape the preview is landscape and the clip plays upright landscape (see "Large screens and rotation").

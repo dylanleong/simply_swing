@@ -26,12 +26,19 @@ function rememberBrightness(level: number | null) {
   }
 }
 
+/** Bumped by every dim and restore: a dim still reading the brightness when a restore (a touch) comes in gives up. */
+let generation = 0;
+
 export async function dimScreen() {
+  const gen = ++generation;
   try {
     if (Platform.OS === 'ios' && savedIosBrightness == null) {
-      savedIosBrightness = await getBrightnessAsync();
-      rememberBrightness(savedIosBrightness);
+      const level = await getBrightnessAsync();
+      if (gen !== generation) return;
+      savedIosBrightness = level;
+      rememberBrightness(level);
     }
+    if (gen !== generation) return;
     await setBrightnessAsync(DIM_BRIGHTNESS);
   } catch {
     // Dimming only saves battery; never let it break capture.
@@ -39,6 +46,7 @@ export async function dimScreen() {
 }
 
 export async function restoreScreen() {
+  generation++;
   try {
     if (Platform.OS === 'android') {
       await restoreSystemBrightnessAsync();

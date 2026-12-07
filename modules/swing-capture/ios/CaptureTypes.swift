@@ -1,4 +1,5 @@
 import AVFoundation
+import UIKit
 import ExpoModulesCore
 
 /// What fired a capture. Auto sources count against the free-tier quota (mirrors TriggerSource in TS).
@@ -188,4 +189,28 @@ final class StorageFullException: Exception, @unchecked Sendable {
 
 final class CaptureException: GenericException<String>, @unchecked Sendable {
   override var reason: String { param }
+}
+
+/// Asks iOS for time to finish work the app has started (saving a swing) if it's sent to the
+/// background meanwhile (lock button, app switch). `end()` is idempotent and also runs on expiry.
+final class BackgroundTask: @unchecked Sendable {
+  private let lock = NSLock()
+  private var id = UIBackgroundTaskIdentifier.invalid
+
+  static func begin(_ name: String) -> BackgroundTask {
+    let task = BackgroundTask()
+    let id = UIApplication.shared.beginBackgroundTask(withName: name) { [weak task] in task?.end() }
+    task.lock.lock()
+    task.id = id
+    task.lock.unlock()
+    return task
+  }
+
+  func end() {
+    lock.lock()
+    let current = id
+    id = .invalid
+    lock.unlock()
+    if current != .invalid { UIApplication.shared.endBackgroundTask(current) }
+  }
 }
