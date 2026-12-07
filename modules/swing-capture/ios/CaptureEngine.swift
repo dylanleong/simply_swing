@@ -25,8 +25,8 @@ protocol CaptureEngineListener: AnyObject {
  iOS capture engine; behaviour mirrors CaptureEngine.kt.
 
  Camera + mic → AVCaptureVideoDataOutput / AVCaptureAudioDataOutput on one serial queue →
- ChunkRecorder (rolling ~1 s files). A trigger fixes a ClipWindow; once the chunk containing its end
- is finished, ClipExporter stitches and trims the clip. The same video frames feed the golfer-box
+ SegmentRecorder (one continuous writer, ~0.5 s fMP4 segments). A trigger fixes a ClipWindow; once the
+ segment containing its end arrives, ClipExporter trims the clip from the segments covering it. The same video frames feed the golfer-box
  MotionGate (no extra camera stream needed on iOS) and the same audio feeds the ImpactDetector.
 
  Apple Watch (WatchBridge): tap-to-save, and in auto mode wrist swings that TriggerFusion matches
@@ -82,7 +82,7 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
   private let audioOutput = AVCaptureAudioDataOutput()
   private var outputsAdded = false
   private var activeDims = CMVideoDimensions(width: 0, height: 0)
-  private var recorder: ChunkRecorder?
+  private var recorder: SegmentRecorder?
   private var detector: ImpactDetector?
   private var detectorRate = 0.0
   private var ringWindow = 8.0
@@ -130,7 +130,6 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     let rotation: Int
     /// Upright size, from the format recording when it was triggered (a reconfigure mid-export can't change it).
     let size: (width: Int, height: Int)
-    var rotateRequested = false
     var exporting = false
 
     init(
@@ -164,7 +163,7 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
   /// Camera role: clips for the main phone, deleted once sent.
   private lazy var peerDir = FileManager.default.temporaryDirectory.appendingPathComponent("peer", isDirectory: true)
 
-  private lazy var chunkDir = FileManager.default.temporaryDirectory.appendingPathComponent("swing-chunks", isDirectory: true)
+  private lazy var bufferDir = FileManager.default.temporaryDirectory.appendingPathComponent("swing-chunks", isDirectory: true)
 
   private override init() {
     super.init()
@@ -243,6 +242,9 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
 
   /// The preview's rotation (see SwingCaptureView): clips triggered from now on and the motion
   /// thumbnail follow it. Main thread.
+  /// Posted (on the capture queue) each time the engine arms: after a start, a reconfigure or standby.
+  static let didArm = Notification.Name("SwingCaptureEngineDidArm")
+
   func setPreviewRotation(_ degrees: Int) {
     locked { _previewRotation = degrees }
   }
@@ -321,7 +323,7 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         return
       }
       self.pending = clip
-      // Never leave the UI stuck on "Saving" if frames stop or a chunk fails to finish.
+      // Never leave the UI stuck on "Saving" if frames stop or a segment never arrives.
       let wait = max(0, clip.window.end - self.now()) + Self.exportWatchdog
       self.queue.asyncAfter(deadline: .now() + wait) { self.abandonIfStuck(clip) }
     }
@@ -421,7 +423,11 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     }
     if !outputsAdded {
       videoOutput.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange]
-      videoOutput.alwaysDiscardsLateVideoFrames = true
+      // Every frame is recorded: with late frames discarded, any frame arriving while the queue was
+      // still busy was lost (~10% at 120 fps on an iPad A16, from encoder appends of 5-7 ms against an
+      // 8.3 ms frame interval, though the queue was ~20% busy). Kept, they wait a moment and the queue
+      // catches up; sustained overload still drops them (OutOfBuffers), logged by reportDrops.
+      videoOutput.alwaysDiscardsLateVideoFrames = false
       videoOutput.setSampleBufferDelegate(self, queue: queue)
       audioOutput.setSampleBufferDelegate(self, queue: queue)
       if session.canAddOutput(videoOutput) { session.addOutput(videoOutput) }
@@ -453,7 +459,7 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     locked { _activeFps = fps }
   }
 
-  private func makeRecorder() -> ChunkRecorder? {
+  private func makeRecorder() -> SegmentRecorder? {
     let fps = locked { _activeFps }
     var video = videoOutput.recommendedVideoSettingsForAssetWriter(writingTo: .mp4) ?? [
       AVVideoCodecKey: AVVideoCodecType.h264,
@@ -461,29 +467,27 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
       AVVideoHeightKey: Int(activeDims.height),
     ]
     var compression = video[AVVideoCompressionPropertiesKey] as? [String: Any] ?? [:]
-    // Short keyframe interval keeps clip starts precise and chunks small.
+    // Short keyframe interval keeps clip starts precise and segments short (the writer cuts at keyframes).
     compression[AVVideoMaxKeyFrameIntervalDurationKey] = 0.5
     compression[AVVideoExpectedSourceFrameRateKey] = fps
     video[AVVideoCompressionPropertiesKey] = compression
     let audio = audioInput == nil ? nil : audioOutput.recommendedAudioSettingsForAssetWriter(writingTo: .mp4)
 
-    // Each recorder has its own folder: one that's stopping may still be saving a clip from its chunks.
-    // The chunks' own transform only matters for a chunk file viewed on its own: the exported clip
-    // gets the rotation at trigger time (PendingClip.rotation).
-    return ChunkRecorder(
-      dir: chunkDir.appendingPathComponent(UUID().uuidString, isDirectory: true),
+    // Each recorder has its own folder: one that's stopping may still be saving a clip from its segments.
+    // The exported clip gets the rotation at trigger time (PendingClip.rotation).
+    return SegmentRecorder(
+      dir: bufferDir.appendingPathComponent(UUID().uuidString, isDirectory: true),
       queue: queue,
       videoSettings: video,
       audioSettings: audio,
-      transform: Orientation.transform(for: locked { _previewRotation }),
-      onChunk: { [weak self] chunk in self?.onChunkFinished(chunk) },
+      onSegment: { [weak self] segment in self?.onSegment(segment) },
       onError: { [weak self] code, message in self?.listener?.engineError(code: code, message: message) }
     )
   }
 
   /// Stops the rolling buffer. A clip that was triggered but isn't exported yet (standby, stop, an
   /// interruption or a reconfigure mid-swing) is not dropped: it's saved from what was recorded so
-  /// far, its end clamped to the last recorded frame. An export already running keeps its chunks.
+  /// far, its end clamped to the last recorded frame. An export already running keeps its segments.
   private func stopRecorder() {
     let clip = pending
     pending = nil
@@ -494,12 +498,15 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
       return
     }
     clip.exporting = true
-    r.stop(keeping: { [weak self] chunks in
+    r.stop(keeping: { [weak self] segments in
       guard let self else {
         r.release()
         return
       }
-      guard let last = chunks.map(\.end).max(), last > clip.window.start else {
+      let window = segments.map(\.end).max().map { last in
+        ClipWindow(start: clip.window.start, end: min(clip.window.end, last), impact: clip.window.impact, anchor: clip.window.anchor)
+      }
+      guard let window, window.end > window.start, let plan = r.plan(from: window.start, to: window.end) else {
         r.release()
         if clip.forPeer {
           self.peers.rejectClip(id: clip.id, reason: "export")
@@ -508,14 +515,8 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         }
         return
       }
-      let window = ClipWindow(
-        start: clip.window.start,
-        end: min(clip.window.end, last),
-        impact: clip.window.impact,
-        anchor: clip.window.anchor
-      )
       NSLog("SwingCapture: recording stopped mid-clip; saving \(clip.id) up to \(window.end - window.start) s")
-      self.export(clip, window: window, chunks: chunks.filter { $0.end >= window.start && $0.start <= window.end }, from: r)
+      self.export(clip, window: window, plan: plan, from: r)
     })
   }
 
@@ -530,35 +531,73 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
 
   // MARK: - Sample buffers (queue)
 
+  /// Video frames lost since the last report: the camera's drops by reason (OutOfBuffers: we held
+  /// buffers too long; FrameWasLate: the queue was busy; Discontinuity: the camera hiccuped), and
+  /// frames the writer had no room for. Logged every 5 s when any were lost, to tell slow code from
+  /// the camera itself.
+  private var droppedFrames: [String: Int] = [:]
+  private var lastDropReport = 0.0
+  /// Time spent on the queue per step since the last report (ms total, ms longest), for the same log.
+  private var queueTime: [String: (total: Double, longest: Double)] = [:]
+
+  private func timed<T>(_ step: String, _ work: () -> T) -> T {
+    let t0 = CACurrentMediaTime()
+    defer {
+      let ms = (CACurrentMediaTime() - t0) * 1000
+      let prev = queueTime[step] ?? (0, 0)
+      queueTime[step] = (prev.total + ms, max(prev.longest, ms))
+    }
+    return work()
+  }
+
+  func captureOutput(_ output: AVCaptureOutput, didDrop sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+    guard output === videoOutput else { return }
+    let reason = CMGetAttachment(sampleBuffer, key: kCMSampleBufferAttachmentKey_DroppedFrameReason, attachmentModeOut: nil) as? String
+    droppedFrames[reason ?? "unknown", default: 0] += 1
+  }
+
+  private func reportDrops(at time: Double) {
+    guard time - lastDropReport >= 5 else { return }
+    lastDropReport = time
+    let notReady = recorder?.takeNotReadyFrames() ?? 0
+    guard !droppedFrames.isEmpty || notReady > 0 else {
+      queueTime.removeAll()
+      return
+    }
+    let reasons = droppedFrames.map { "\($0.key) \($0.value)" }.sorted().joined(separator: ", ")
+    let busy = queueTime.sorted { $0.key < $1.key }
+      .map { String(format: "%@ %.0f ms (longest %.1f)", $0.key, $0.value.total, $0.value.longest) }
+      .joined(separator: ", ")
+    NSLog("SwingCapture: frames lost in 5 s at \(locked { _activeFps }) fps: camera [\(reasons)], writer not ready \(notReady); queue busy: \(busy)")
+    droppedFrames.removeAll()
+    queueTime.removeAll()
+  }
+
   func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
     let time = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
     if output === videoOutput {
-      handleVideo(sampleBuffer, time: time)
+      timed("video") { handleVideo(sampleBuffer, time: time) }
     } else if output === audioOutput {
-      handleAudio(sampleBuffer, time: time)
+      timed("audio") { handleAudio(sampleBuffer, time: time) }
     }
   }
 
   private func handleVideo(_ sample: CMSampleBuffer, time: Double) {
+    reportDrops(at: time)
     if let recorder {
-      // Close the chunk just after the clip's end so the clip can be exported from finished files.
-      if let clip = pending, !clip.rotateRequested, time >= clip.window.end + 0.05 {
-        clip.rotateRequested = true
-        recorder.requestRotate()
-      }
-      recorder.appendVideo(sample, time: time)
-      // Keep every chunk while a clip is being saved; prune otherwise.
+      timed("write") { recorder.appendVideo(sample, time: time) }
+      // Keep every segment while a clip is being saved; prune otherwise.
       if pending == nil { recorder.prune(before: time - ringWindow) }
     }
 
     if time - lastMotionFrame >= Self.motionInterval {
       lastMotionFrame = time
-      sampleMotion(sample, time: time)
+      timed("motion") { sampleMotion(sample, time: time) }
     }
 
     if time - lastExposureReport >= 1, let device {
       lastExposureReport = time
-      listener?.engineExposure(shutterSec: device.exposureDuration.seconds, iso: Double(device.iso))
+      timed("exposure") { listener?.engineExposure(shutterSec: device.exposureDuration.seconds, iso: Double(device.iso)) }
     }
   }
 
@@ -706,24 +745,28 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
 
   // MARK: - Clips (queue + async export)
 
-  private func onChunkFinished(_ chunk: ChunkRecorder.Chunk) {
-    guard let clip = pending, !clip.exporting, chunk.end >= clip.window.end, let recorder else { return }
+  private func onSegment(_ segment: SegmentRecorder.Segment) {
+    guard let clip = pending, !clip.exporting, segment.end >= clip.window.end, let recorder,
+          let plan = recorder.plan(from: clip.window.start, to: clip.window.end)
+    else { return }
     clip.exporting = true
     setState(.exporting)
-    // Hold the chunk files even if the recorder is stopped (standby, reconfigure) mid-export.
+    // Hold the segment files even if the recorder is stopped (standby, reconfigure) mid-export.
     recorder.hold()
-    export(clip, window: clip.window, chunks: recorder.chunks(overlapping: clip.window.start, clip.window.end), from: recorder)
+    export(clip, window: clip.window, plan: plan, from: recorder)
   }
 
-  /// Saves `clip` from `chunks` (held in `recorder` until this calls release()).
-  private func export(_ clip: PendingClip, window: ClipWindow, chunks: [ChunkRecorder.Chunk], from recorder: ChunkRecorder) {
+  /// Saves `clip` from the segments in `plan` (held in `recorder` until this calls release()).
+  private func export(_ clip: PendingClip, window: ClipWindow, plan: SegmentRecorder.Plan, from recorder: SegmentRecorder) {
     let url = (clip.forPeer ? peerDir : clipsDir).appendingPathComponent("\(clip.id).mp4")
     // Keep saving if the app is sent to the background mid-export, rather than losing the swing.
     let background = BackgroundTask.begin("SwingExport")
     Task {
       do {
+        let source = try plan.write(to: recorder.sourceURL(for: clip.id))
+        defer { try? FileManager.default.removeItem(at: source.url) }
         let written = try await ClipExporter.export(
-          chunks: chunks, window: window, to: url, transform: Orientation.transform(for: clip.rotation), thumbnail: !clip.forPeer
+          source: source, window: window, to: url, transform: Orientation.transform(for: clip.rotation), thumbnail: !clip.forPeer
         )
         if clip.forPeer {
           let size = clip.size
@@ -892,8 +935,8 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     guard !cleanedLeftovers else { return }
     cleanedLeftovers = true
     let fm = FileManager.default
-    // Rolling-buffer chunks, and camera-role clips that were never sent.
-    try? fm.removeItem(at: chunkDir)
+    // Rolling-buffer segments, and camera-role clips that were never sent.
+    try? fm.removeItem(at: bufferDir)
     try? fm.removeItem(at: peerDir)
     let now = Date()
     func removeOld(in dir: URL, olderThan age: TimeInterval, where match: (URL) -> Bool = { _ in true }) {
@@ -930,6 +973,8 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
 
   /// Tells JS, the watch and the paired phone (which shows it, and as a camera phone follows the main's standby).
   private func announce(_ state: EngineState, format: [String: Any]?) {
+    // The camera is (re)configured: the preview's connection may be new, with the default rotation.
+    if state == .armed { NotificationCenter.default.post(name: Self.didArm, object: nil) }
     watch.broadcastState(state)
     peers.onEngineState(state)
     listener?.engineStateChanged(state, format: format)

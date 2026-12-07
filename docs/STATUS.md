@@ -231,7 +231,7 @@ A second phone running SimpleSwing films another angle of the same swing (face o
     | File | What it does |
     |---|---|
     | `CaptureEngine` | AVCaptureSession and the state machine |
-    | `ChunkRecorder` | Rolling buffer as roughly 1 s AVAssetWriter files, rotated |
+    | `SegmentRecorder` | Rolling buffer: one AVAssetWriter for the session, ~0.5 s fragmented-MP4 segments as files; a clip is the init segment + the segments covering it |
     | `ClipExporter` | Stitch and trim (passthrough), thumbnail, sidecar, slow-motion (re-encode) |
     | `ImpactDetector`, `MotionGate` | Line-for-line ports of the Kotlin versions |
     | `SwingCaptureView` | Preview layer, and volume keys via `AVCaptureEventInteraction` (iOS 17.2+) |
@@ -316,18 +316,26 @@ Driven with an XCUITest runner on the iPhone 18 Pro simulator (iOS 27.2) with ge
   - **Fixed:** a wrong code was never reported; the main phone redialled every second showing "Connecting…". The main phone sends STATE right after its HELLO; the camera read only the HELLO, refused, and closed with STATE unread, so the OS reset the link and the reset discarded the REJECT. iOS, Android and the script now send the refusal, half-close (FIN) and drain until the main phone hangs up (1 s at most): `sendAndHangUp` in both `PeerLink`s, `hang_up` in the script. iOS verified as above; the Kotlin change is uncompiled (no JDK on the Mac): build Android before relying on it.
   - Not testable without cameras: a swing saved on both, the clip transfer, `.b.mp4` / `.b.json`, alignment in review.
 - **Still to check on a device** (from the review; not changed blind):
-  - Frame drops and audio clicks at the ~1 s chunk joins at 120/240 fps (a new `AVAssetWriter` is built on the capture queue each second). If seen, move to one writer with fragmented-MP4 segments.
-  - iPad: a 180° turn may not re-run `layoutSubviews` (preview upside down, clips 180° off); the preview's rotation may not apply until the connection exists (landscape start).
-  - Recorder settings are read before the session runs (silent clips if audio settings come back nil); export may start before an earlier chunk finishes writing; a trigger racing a reconfigure can drop a clip.
+  - Recorder settings are read before the session runs (silent clips if audio settings come back nil); a trigger racing a reconfigure can drop a clip.
   - iOS is silent when a call or another app takes the camera (Android reports `E_CAMERA_BUSY`).
   - JS: second-camera auto-reconnect can override a manual pairing; a clamped second player re-seeks every 200 ms; the level bar leans the same way for both tilts in landscape; review remounts (resetting Save/Share) when an angle arrives mid-export; SAVE during the cooldown gives no feedback.
+
+### First device run: iPad A16, iPadOS 27.0.1 (2026-12-07)
+
+Free Personal Team signing works (HealthKit included) for the phone app; the watch app can't be signed without a registered watch, so iPad builds leave it out: `SIMPLESWING_NO_WATCH=1 npx expo prebuild -p ios --clean` (`app.config.js`). Clips were copied off with `xcrun devicectl device copy from --domain-type appDataContainer --domain-identifier app.simpleswing` and measured frame by frame.
+
+- **Recorder replaced.** The 1 s chunk recorder lost one AAC packet at every join (a 21 ms hole, heard as a click) and a frame or two. `SegmentRecorder` keeps one writer for the session (fragmented MP4, `.mpeg4AppleHLS`, ~0.5 s segments, keyframes every 0.5 s). Measured after: 540 of 540 frames at 120 fps, audio contiguous, impact at 3.000 s.
+- **Late frames.** `alwaysDiscardsLateVideoFrames = true` lost ~10% of frames at 120 fps (`FrameWasLate`): writer appends take 5-7 ms now and then against an 8.3 ms frame interval, though the queue is only ~20% busy. Now false (Apple's advice when recording); 0 lost since. `reportDrops` logs lost frames, by reason, with time per queue step, every 5 s when any are lost.
+- **Preview rotation.** Started in landscape, the preview stayed portrait (and clips came out tilted): rotation was applied at layout, before the preview had a connection. It's now re-applied when the camera starts or re-arms (`CaptureEngine.didArm`), and on scene geometry changes (a 180° turn keeps the bounds, so no layout). To confirm on the iPad: landscape start, 180° turn, portrait.
+- **Sensitivity.** Medium missed swings on the iPad that High caught; iOS now defaults to High (`capture-settings.ts`). Medium was tuned on Android phones; recalibrating needs "Last sound" readings of real strikes on iPhone / iPad.
+- Clips came out upright in landscape (1920×1080, orientation 0); thumbnails at the impact.
 
 ### Verify on the first device run
 
 - [ ] **Orientation:** on the iPhone the preview is portrait and the saved clips are upright (track transform from `PendingClip.rotation`, 90°). On the iPad turned landscape the preview is landscape and the clip plays upright landscape (see "Large screens and rotation").
 - [ ] **Motion thumbnail orientation:** with Levels open, moving inside the box should raise "movement" and moving outside it shouldn't, in portrait and (iPad) in both landscapes. If the readings are swapped, `Orientation.storedPoint` is wrong for that rotation.
 - [ ] **Format and audio:** Levels shows 1920×1080 @ 120 (or 240). The impact detector logs sounds, which checks the audio format handling in `monoSamples`.
-- [ ] **Clip continuity:** clips play smoothly across the roughly 1 s chunk joins, and audio stays in sync.
+- [x] **Clip continuity** (iPad, 120 fps): every frame present, audio contiguous (one writer, see above). Recheck at 240 fps and on an iPhone.
 - [ ] **Save delay:** SAVE should save the clip in under about 1.5 s. This covers chunk rotation, the 0.25 s audio wait and the passthrough export.
 - [ ] **Volume buttons:** they save (iOS 17.2+ only) and don't change the volume.
 - [ ] **Sharp mode:** Levels shows a shutter of 1/1000 s or faster (iOS caps auto-exposure via `activeMaxExposureDuration`).

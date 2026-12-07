@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 import type { CameraView, NormalizedRect, WatchMode } from '../../modules/swing-capture/src/SwingCapture.types';
 import { CLUBS, type Club } from './swing-notes';
 
@@ -69,7 +71,9 @@ export const DEFAULT_SETTINGS: CaptureSettings = {
   fps: 120,
   preRollSec: 3,
   lookbackSec: 6,
-  sensitivity: 'medium',
+  // iPhone and iPad microphones read a strike quieter than the Android phones Medium was tuned on
+  // (first iPad test: High caught swings Medium missed).
+  sensitivity: Platform.OS === 'ios' ? 'high' : 'medium',
   sharpMode: false,
   autoDeleteDays: 0,
   dimScreen: true,

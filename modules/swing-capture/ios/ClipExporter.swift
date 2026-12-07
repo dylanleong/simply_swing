@@ -12,52 +12,45 @@ struct WrittenClip {
   let anchorOffset: Double
 }
 
-/// Stitches rolling-buffer chunks into a trimmed clip, makes thumbnails, sidecars and slow-mo copies.
+/// Trims rolling-buffer sources into clips, makes thumbnails, sidecars and slow-mo copies.
 enum ClipExporter {
-  /// Stitches [chunks] (chronological) and trims to [window]. Passthrough: no re-encode. [transform]
-  /// shows the frames upright for how the device was held when the clip was triggered.
+  /// Trims [source] (one continuous recording, see SegmentRecorder.Plan) to [window]. Passthrough: no
+  /// re-encode. [transform] shows the frames upright for how the device was held when the clip was triggered.
   static func export(
-    chunks: [ChunkRecorder.Chunk],
+    source: SegmentRecorder.Source,
     window: ClipWindow,
     to output: URL,
     transform: CGAffineTransform,
     thumbnail: Bool = true
   ) async throws -> WrittenClip {
-    guard let first = chunks.first else { throw CaptureException("No video in clip window") }
+    let asset = AVURLAsset(url: source.url)
+    guard let video = try await asset.loadTracks(withMediaType: .video).first else {
+      throw CaptureException("No video in clip window")
+    }
+    let videoRange = try await video.load(.timeRange)
+    guard videoRange.duration.isNumeric, videoRange.duration > .zero else { throw CaptureException("No video in clip window") }
+
+    // Clip time 0 is the source's first frame (capture time source.start). The fragments keep the
+    // writer's timeline, which needn't start at zero: only the video's span is used, and the audio
+    // is placed against it.
     let composition = AVMutableComposition()
     guard let videoTrack = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)
     else { throw CaptureException("Could not create video track") }
-    let audioTrack = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
-
-    // Each chunk goes at its own capture time (clip time = capture time - first.start), so a chunk that
-    // was lost leaves a gap rather than shifting everything after it, and the impact / anchor offsets stay
-    // exact. Only the video's span is used: a chunk's audio can run on past its last frame (that audio
-    // also starts the next chunk), and the asset's duration would then push each join a little late.
-    var cursor = CMTime.zero
-    var audioInserted = false
-    for chunk in chunks {
-      let asset = AVURLAsset(url: chunk.url)
-      guard let video = try await asset.loadTracks(withMediaType: .video).first else { continue }
-      let videoRange = try await video.load(.timeRange)
-      guard videoRange.duration.isNumeric, videoRange.duration > .zero else { continue }
-      let at = max(CMTime(seconds: chunk.start - first.start, preferredTimescale: 600_000), cursor)
-      try videoTrack.insertTimeRange(videoRange, of: video, at: at)
-      if let audioTrack, let audio = try await asset.loadTracks(withMediaType: .audio).first {
-        let audioRange = try await audio.load(.timeRange).intersection(videoRange)
-        if audioRange.duration.isNumeric, audioRange.duration > .zero,
-           (try? audioTrack.insertTimeRange(audioRange, of: audio, at: at + (audioRange.start - videoRange.start))) != nil {
-          audioInserted = true
-        }
+    try videoTrack.insertTimeRange(videoRange, of: video, at: .zero)
+    if let audio = try await asset.loadTracks(withMediaType: .audio).first,
+       let audioTrack = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) {
+      let audioRange = try await audio.load(.timeRange).intersection(videoRange)
+      // No usable audio (microphone refused): an empty audio track can make the passthrough export fail.
+      if !audioRange.duration.isNumeric || audioRange.duration <= .zero
+        || (try? audioTrack.insertTimeRange(audioRange, of: audio, at: audioRange.start - videoRange.start)) == nil {
+        composition.removeTrack(audioTrack)
       }
-      cursor = at + videoRange.duration
     }
-    // No microphone (refused, or video-only): an empty audio track can make the passthrough export fail.
-    if let audioTrack, !audioInserted { composition.removeTrack(audioTrack) }
     videoTrack.preferredTransform = transform
 
-    let total = cursor.seconds
-    let startOffset = min(max(0, window.start - first.start), total)
-    let endOffset = min(max(startOffset, window.end - first.start), total)
+    let total = videoRange.duration.seconds
+    let startOffset = min(max(0, window.start - source.start), total)
+    let endOffset = min(max(startOffset, window.end - source.start), total)
 
     guard let session = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetPassthrough) else {
       throw CaptureException("Could not create export session")
@@ -70,7 +63,7 @@ enum ClipExporter {
     try await run(session, to: output)
 
     let duration = endOffset - startOffset
-    let impactOffset = window.impact.map { min(max(0, $0 - first.start - startOffset), duration) }
+    let impactOffset = window.impact.map { min(max(0, $0 - source.start - startOffset), duration) }
     var thumb: URL?
     if thumbnail { thumb = await writeThumbnail(for: output, at: impactOffset ?? duration / 2) }
     return WrittenClip(
@@ -78,7 +71,7 @@ enum ClipExporter {
       thumbnail: thumb,
       duration: duration,
       impactOffset: impactOffset,
-      anchorOffset: window.anchor - first.start - startOffset
+      anchorOffset: window.anchor - source.start - startOffset
     )
   }
 

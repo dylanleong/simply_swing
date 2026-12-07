@@ -11,6 +11,8 @@ import UIKit
 /// thumbnails and the golfer-box motion thumbnail come out upright for how the device is held.
 class SwingCaptureView: ExpoView {
   private let previewLayer = AVCaptureVideoPreviewLayer(session: CaptureEngine.shared.session)
+  private var observers: [NSObjectProtocol] = []
+  private var geometryObservation: NSKeyValueObservation?
 
   required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
@@ -27,17 +29,36 @@ class SwingCaptureView: ExpoView {
       }
       addInteraction(volumeKeys)
     }
+
+    // The preview has no connection until the camera runs, so a rotation applied at layout before then
+    // is lost (an iPad started in landscape showed a portrait preview, and saved tilted clips). Apply
+    // it again whenever the camera starts or is reconfigured.
+    let center = NotificationCenter.default
+    for name in [AVCaptureSession.didStartRunningNotification, CaptureEngine.didArm] {
+      observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+        self?.applyRotation()
+      })
+    }
+  }
+
+  deinit {
+    observers.forEach(NotificationCenter.default.removeObserver)
   }
 
   override func didMoveToWindow() {
     super.didMoveToWindow()
+    // A 180° turn (one landscape to the other) keeps the bounds, so layoutSubviews doesn't run:
+    // follow the scene's orientation itself.
+    geometryObservation = window?.windowScene?.observe(\.effectiveGeometry, options: [.new]) { [weak self] _, _ in
+      DispatchQueue.main.async { self?.applyRotation() }
+    }
     applyRotation()
   }
 
   override func layoutSubviews() {
     super.layoutSubviews()
     previewLayer.frame = bounds
-    // A rotation changes the bounds, so this runs for every turn of the device.
+    // A quarter turn changes the bounds, so this runs for it (a half turn: see didMoveToWindow).
     applyRotation()
   }
 
