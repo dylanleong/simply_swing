@@ -13,6 +13,7 @@
     ],
     "ios": {
       "bundleIdentifier": "app.simpleswing",
+      "appleTeamId": "6K7DNADH2C",
       "supportsTablet": true,
       "infoPlist": {
         "NSCameraUsageDescription": "SimpleSwing records your golf swing so you can replay it in slow motion.",
@@ -117,7 +118,16 @@
       ],
       "./plugins/with-release-signing",
       "./plugins/with-android-policy",
-      "@bacons/apple-targets"
+      "./plugins/with-watch-privacy-fix",
+      "@bacons/apple-targets",
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "enableSceneSupport": true
+          }
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

@@ -168,7 +168,8 @@ object ClipWriter {
   fun writeSidecar(clip: File, info: Map<String, Any?>) {
     val json = JSONObject().put("v", SIDECAR_VERSION)
     info.forEach { (k, v) -> json.put(k, v ?: JSONObject.NULL) }
-    File(clip.parentFile, clip.nameWithoutExtension + ".json").writeText(json.toString())
+    // Atomic, like iOS: the library may list the folder mid-write and cache a half-written sidecar.
+    atomically(File(clip.parentFile, clip.nameWithoutExtension + ".json")) { it.writeText(json.toString()) }
   }
 
   private fun writeThumbnail(clip: File, atUs: Long, orientationDegrees: Int): File? {

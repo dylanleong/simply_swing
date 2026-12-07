@@ -120,8 +120,8 @@ final class WatchBridge: NSObject, WCSessionDelegate {
 
   /// Ping and track the watch while Capture is running (not in the camera role).
   func setActive(_ on: Bool) {
-    queue.async {
-      guard self.active != on else { return }
+    queue.async { [weak self] in
+      guard let self, self.active != on else { return }
       self.active = on
       self.timer?.cancel()
       self.timer = nil

@@ -42,7 +42,7 @@ class CaptureConfigRecord : Record {
   @Field val lookbackSec: Double = 6.0
   @Field val roi: RoiRecord = RoiRecord()
   @Field val sensitivity: Double = 0.5
-  @Field val sharpMode: Boolean = true
+  @Field val sharpMode: Boolean = false
   @Field val autoTrigger: Boolean = true
   @Field val impactTrigger: Boolean = true
   @Field val watchMode: String = WearBridge.MODE_AUTO

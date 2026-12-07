@@ -182,10 +182,10 @@ enum Storage {
   }
 }
 
-final class StorageFullException: Exception {
+final class StorageFullException: Exception, @unchecked Sendable {
   override var reason: String { Storage.fullMessage }
 }
 
-final class CaptureException: GenericException<String> {
+final class CaptureException: GenericException<String>, @unchecked Sendable {
   override var reason: String { param }
 }

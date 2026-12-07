@@ -107,6 +107,8 @@ class WearBridge(
       PATH_SWING -> {
         lastHeartbeatMs = now
         val swing = WristSwingMessage.parse(payload) ?: return
+        // A negative or stale age (watch clock trouble) would put the peak in the future or long gone.
+        if (swing.ageMs !in 0..MAX_SWING_AGE_MS) return
         if (mode == MODE_AUTO) onWristSwing(swing.ageMs, oneWayMs, swing.peakDps, swing.tempo)
       }
     }
@@ -140,6 +142,8 @@ class WearBridge(
     private const val TAG = "SwingWearBridge"
     /** What this phone speaks; the watch sends its own as the hello payload (WearProtocol.VERSION). */
     const val PROTOCOL_VERSION = 1
+    /** Same bound as the iPhone (WatchBridge.maxSwingAgeMs). */
+    const val MAX_SWING_AGE_MS = 60_000L
 
     /** The hello payload as a version: empty or unparsable (watch apps before versioning) is 0. */
     fun parseVersion(payload: String): Int = payload.trim().toIntOrNull()?.coerceAtLeast(0) ?: 0

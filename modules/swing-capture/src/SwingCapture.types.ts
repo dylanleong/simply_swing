@@ -120,14 +120,13 @@ export type SoundEvent = {
   motionThreshold: number | null;
 };
 
-/** Golfer-box motion (mean luma change per frame, 0-255), ~2 Hz. */
+/** Golfer-box motion (% of box pixels that changed, 0-100), ~2 Hz. */
 export type MotionEvent = { level: number; threshold: number };
 
 /** The SimpleSwing watch app is reachable / sensing wrist swings (auto mode, heartbeats arriving). */
 export type WatchStatusEvent = { connected: boolean; sensing: boolean };
 
-/** A wrist swing reported by the watch (peak rotation speed). */
-/** A wrist swing; the tempo fields are present when the watch measured them (Wear OS only so far). */
+/** A wrist swing reported by the watch (peak rotation speed); the tempo fields are present when the watch measured them. */
 export type WristSwingEvent = { peakDps: number; backswingMs?: number | null; downswingMs?: number | null };
 
 /** What auto-exposure chose, ~1 Hz. Faster than 1/1000 s freezes the club. */

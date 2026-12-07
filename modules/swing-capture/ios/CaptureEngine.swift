@@ -443,7 +443,7 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     compression[AVVideoMaxKeyFrameIntervalDurationKey] = 0.5
     compression[AVVideoExpectedSourceFrameRateKey] = fps
     video[AVVideoCompressionPropertiesKey] = compression
-    let audio = audioInput == nil ? nil : audioOutput.recommendedAudioSettingsForAssetWriter(writingTo: .mp4) as? [String: Any]
+    let audio = audioInput == nil ? nil : audioOutput.recommendedAudioSettingsForAssetWriter(writingTo: .mp4)
 
     // Each recorder has its own folder: one that's stopping may still be saving a clip from its chunks.
     // The chunks' own transform only matters for a chunk file viewed on its own: the exported clip

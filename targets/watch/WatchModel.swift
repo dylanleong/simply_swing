@@ -33,8 +33,8 @@ final class WatchModel: ObservableObject {
     guard !launched else { return }
     launched = true
     sensor.send = { [link] message in link.send(message) }
-    sensor.sendHeartbeat = { [link] in
-      link.request(WatchProtocol.message(WatchProtocol.heartbeat)) { [weak self] reply in self?.heartbeatAnswered(reply) }
+    sensor.sendHeartbeat = { [link, weak self] in
+      link.request(WatchProtocol.message(WatchProtocol.heartbeat)) { reply in self?.heartbeatAnswered(reply) }
     }
     sensor.onSwing = { [weak self] swing in
       self?.lastSwingDps = Int(swing.peakDps)

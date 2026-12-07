@@ -21,7 +21,12 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 # Wear OS companion
 cd ../wear && ./gradlew assembleDebug
 
-# iOS: built in the cloud with EAS (no Mac needed)
+# iOS on a Mac (Xcode, Homebrew: node@22 watchman cocoapods). Setup and gotchas: docs/STATUS.md
+npx expo prebuild -p ios --clean                 # regenerate ios/ after app.json / plugin changes
+npx expo run:ios                                 # simulator (no camera: UI only)
+npx expo run:ios --device                        # iPhone / iPad over USB
+
+# iOS without a Mac: built in the cloud with EAS
 npx eas-cli@latest build --profile development --platform ios
 ```
 

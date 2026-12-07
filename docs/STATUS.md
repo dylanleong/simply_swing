@@ -1,26 +1,26 @@
 # SimpleSwing: status and hand-over
 
-_Last updated 2026-10-18. The plan is in [`PLAN.md`](PLAN.md); this file records what has actually been built, what was learned on real devices, and what comes next._
+_Last updated 2026-12-07 (first iOS build on the Mac). The plan is in [`PLAN.md`](PLAN.md); this file records what has actually been built, what was learned on real devices, and what comes next._
 
 ## Where we are
 
 | Area | Android | iOS |
 |---|---|---|
-| Capture engine (rolling buffer, triggers, export) | ✅ Built and verified on the test phone | 🟡 **Written, never compiled.** First Mac build will surface errors |
+| Capture engine (rolling buffer, triggers, export) | ✅ Built and verified on the test phone | 🟡 **Compiles** (Xcode 27.2, 2026-12-07) and launches on the iOS 27 simulator; not yet run on a device |
 | Impact-sound detector + golfer-box motion gate | ✅ Verified (claps / arm swings at home) | 🟡 Ported, untested |
 | Capture UI, golfer box, help, levels, idle dim / standby | ✅ Verified | Shared JS. Should work once the engine compiles |
 | Swings library, review (speeds, frame step), multi-delete | ✅ Verified | Shared JS |
 | Save to Photos / Share (slow-motion export) | ✅ Built | 🟡 Ported (re-encodes; see below) |
 | Settings (fps, clip length, sensitivity, sharp, battery, storage) | ✅ Built | Shared JS |
-| Second phone as a second camera (multicam) | ✅ First two-phone run worked (HONOR main + OnePlus 9 camera, in sync ±11 ms) | 🟡 Ported, never compiled |
-| Watch: tap-to-save remote | 🟡 Wear OS app built (`wear/`), never run on a watch | 🟡 Apple Watch app written (`targets/watch/`), **never compiled** |
-| Watch: wrist swing detection + sound fusion | 🟡 Built and unit-tested, **never run on a watch** (OnePlus Watch 2R to come) | 🟡 Written (golf workout + 100 Hz motion); detector/fusion unit-tested on Linux; never compiled |
+| Second phone as a second camera (multicam) | ✅ First two-phone run worked (HONOR main + OnePlus 9 camera, in sync ±11 ms) | 🟡 Ported, compiles; not yet run on a device |
+| Watch: tap-to-save remote | 🟡 Wear OS app built (`wear/`), never run on a watch | 🟡 Apple Watch app (`targets/watch/`) compiles; never run on a watch |
+| Watch: wrist swing detection + sound fusion | 🟡 Built and unit-tested, **never run on a watch** (OnePlus Watch 2R to come) | 🟡 Written (golf workout + 100 Hz motion); detector/fusion unit-tested on Linux; compiles, never run on a watch |
 | Shot tags, club, favourites, filters, practice sessions | ✅ Verified on the HONOR | Shared JS |
 | Review tools: plane / line / circle / angle, grid, mirror; compare two swings | ✅ Verified on the HONOR | Shared JS (mirror relies on the video view's transform) |
 | Camera level check (accelerometer) | 🟡 Built; only checked lying flat (stays quiet). Check the tilt direction by hand | 🟡 Untested: the accelerometer's sign may differ |
 | Tempo (backswing : downswing from the wrist) | 🟡 Watch + phone built and unit-tested, **never run on a watch** | 🟡 Written, unit-tested on Linux |
 | Help & tips screen | ✅ Verified | Shared JS |
-| Release hardening (pairing code, safe writes, chime, permissions; see below) | 🟡 Built, unit-tested; device check pending | 🟡 Written, never compiled |
+| Release hardening (pairing code, safe writes, chime, permissions; see below) | 🟡 Built, unit-tested; device check pending | 🟡 Written, compiles; device check pending |
 | Purchases / paywall | ⬜ | ⬜ |
 | Store accounts & listing | 🟡 Drafts in `docs/release/`, site in `site/`; accounts not opened (upload key created) | 🟡 Same drafts |
 
@@ -80,7 +80,7 @@ From a pre-release audit of the whole codebase. Release documents: `docs/release
 - **No lost or half-written clips:**
   - A swing still in its post-roll when the pipeline stops (tapping away, standby, heat downgrade) is saved with what was recorded (`CaptureEngine.stopPipeline` → `takeFrames`; `PendingClip.claimed` decides whether export or the stop owns it).
   - Clips and exports are written as `.part` and renamed (`ClipWriter.atomically`); leftovers are cleaned at engine start.
-  - Less than 100 MB free → `E_STORAGE` before writing. iOS: disk-full reports once and stops retrying.
+  - Disk full → `E_STORAGE`. Android checks before writing (under 100 MB free); iOS decides after a failed write (under 50 MB free counts as full), reports once and stops retrying.
   - JS file writes (`swing-store.ts`) return false instead of throwing; screens show "Couldn't save".
 - **Saved chime:** `SavedChime` (Kotlin/Swift) synthesises a soft 250 ms E6→A6 chime after a main/solo clip is saved, when Settings → Sound when saved is on (default). It plays as a notification/system sound, so silent mode, notification volume and Do Not Disturb mute it. The impact detector is muted through the chime + 400 ms (reuses the touch mute, so Levels shows "touch"). The Wear OS watch now also double-buzzes on save while its screen is off (`SwingSensorService`).
 - **Capture tab is mounted behind other tabs:** idle dim, standby, keep-awake and the replay run only while it's focused (`useIsFocused`). Before, Swings/review dimmed to 5% after 30 s.
@@ -114,9 +114,9 @@ Android 17 ignores a portrait lock on screens 600 dp and wider (tablets, unfolde
 - **Verified on the HONOR as a tablet (2026-10-18)** (`adb shell wm size 1600x2560 && adb shell wm density 240`, `settings put system user_rotation 1`): landscape Capture with the side column, golfer box and level bar; an impact-triggered clip saved upright landscape and replayed in place; Swings at 6 columns with the landscape tile letterboxed; review in landscape with the dock column, Tag and Draw not moving anything; Settings centred; tablet portrait; and, restored to phone size, the app stays portrait when the phone is turned. Not yet checked: Levels' "Movement in box" in landscape, a side-by-side export of two landscape clips. Note the density change locks the phone (HONOR), so unlock it before testing. Restore with `adb shell wm size reset && adb shell wm density reset && adb shell settings put system user_rotation 0 && adb shell settings put system accelerometer_rotation 1`.
 - **iPad:** the same checks, plus the `// VERIFY:` lines in `SwingCaptureView.swift` (interface orientation timing, the landscape-right = 0° mapping) and `tiltForScreen`'s sign (the horizon bar should lean the way the iPad does).
 
-## Apple Watch (added 2026-10-16, written blind)
+## Apple Watch (added 2026-10-16, written blind; compiles since 2026-12-07)
 
-1.0 ships the iPhone second camera, the Wear OS app and an Apple Watch app with the same features. All of the iOS/watchOS code waits for a Mac to be compiled.
+1.0 ships the iPhone second camera, the Wear OS app and an Apple Watch app with the same features. All of the iOS/watchOS code compiles (2026-12-07) but has not run on a phone or watch yet.
 
 - **Watch app:** `targets/watch/` (`@bacons/apple-targets`, type `watch`, watchOS 10, bundle `app.simpleswing.watchkitapp`, HealthKit entitlement). Prebuild (checked on Linux in a scratch copy) generates the `SimpleSwingWatch` target embedded in the iOS app. It writes `targets/watch/Assets.xcassets` (git-ignored).
   - `SwingDetector.swift` is a line-for-line port of the Wear OS detector (same constants and tempo logic; the Kotlin test cases pass in Docker `swift:5.10`).
@@ -124,14 +124,14 @@ Android 17 ignores a portrait lock on screens 600 dp and wider (tablets, unfolde
   - `PhoneLink.swift` is the only `WCSession` delegate; `WatchModel.swift` ties it to the screen and haptics (saved = success, rejected = failure).
 - **Phone side:** `modules/swing-capture/ios/WatchBridge.swift` mirrors `WearBridge.kt`; `TriggerFusion.swift` and `WristTempo.swift` are ports (Kotlin test cases pass in Docker); `CaptureEngine.swift` wires fusion, practice swings, tempo in the sidecar, `saved` and state broadcasts, as on Android.
 - **Messages** (WatchConnectivity `sendMessage`; `t` is always the type, `v` the protocol version, 1): watch → phone `hello`, `trigger`, `swing` {ageMs, peakDps, backswingMs?, downswingMs?}, `heartbeat` (the only one sent with a reply handler: the phone answers `state` {state, mode}, which reaches a watch in a background workout when the phone's own messages may not), `pong` {ns}; phone → watch `state` {state}, `saved`, `rejected` {state}, `config` {mode}, `ping` {ns}. The phone also keeps the application context `{mode, state}` current. Nothing falls back to `transferUserInfo`: a late trigger or swing would do harm.
-- **To verify on the first Mac build:** the `// VERIFY:` comments in `WatchBridge.swift`, `PhoneLink.swift` and `SwingSensor.swift` (WCSession delegate signatures, workout recovery, whether motion timestamps share the uptime clock); haptics and 100 Hz motion with the wrist down; whether `config` "auto" arriving in the background can start the workout. Enable HealthKit for `app.simpleswing.watchkitapp` in the developer portal. Optional later: start the watch from the phone with `HKHealthStore.startWatchApp(with:)` (needs HealthKit on the phone too).
+- **To verify on the first device run:** the `// VERIFY:` comments in `WatchBridge.swift`, `PhoneLink.swift` and `SwingSensor.swift` (WCSession delegate signatures, workout recovery, whether motion timestamps share the uptime clock); haptics and 100 Hz motion with the wrist down; whether `config` "auto" arriving in the background can start the workout. Enable HealthKit for `app.simpleswing.watchkitapp` in the developer portal. Optional later: start the watch from the phone with `HKHealthStore.startWatchApp(with:)` (needs HealthKit on the phone too).
 
 ## Watch: how wrist detection works (Wear OS)
 
 - **Watch** (`wear/`):
   - `SwingSensorService` runs as a "health" foreground service with a wake lock while the phone is on Capture. It reads the gyroscope at 100 Hz.
   - `SwingDetector` reports a swing when there's a burst of rotation of at least 0.3 s, peaking at 700°/s or more, and the speed has then fallen to 60% of the peak.
-  - It sends `/simpleswing/swing "ageMs,peakDps"` to the phone, plus a heartbeat every 5 s.
+  - It sends `/simpleswing/swing "ageMs,peakDps,backswingMs,downswingMs"` to the phone (the phone ignores ages outside 0–60 s), plus a heartbeat every 5 s.
   - It stops itself 2 minutes after the phone leaves Capture.
 - **Phone** (`WearBridge` + `TriggerFusion` in the engine):
   - **Clock alignment:** the phone pings the watch every 5 s. Half the smallest recent round trip gives the one-way delay, and the swing's peak time on the phone clock is `now − (age + one-way)`.
@@ -176,14 +176,14 @@ A second phone running SimpleSwing films another angle of the same swing (face o
   - When the main phone accepts a trigger, it picks the clip id (`swing_<epochMs>`). It sends the clip window and the **anchor** (the impact, or the button press) converted to the camera phone's clock.
   - Each clip records `anchorOffsetMs`, the anchor's position in the clip. Review maps `tB = tA − anchorA + anchorB + nudgeB`.
   - The camera phone saves the clip to a temporary folder, streams it back and deletes it.
-- **Files on the main phone:** `swing_<id>.b.mp4` (written as `.part`, then renamed) and `swing_<id>.b.json`: `{fps, durationMs, anchorOffsetMs, view, deviceName, syncMs, nudgeMs}`. The main clip is saved even if the angle never arrives. The "Angle 2 ◀ ▶" nudge in review is saved back to `.b.json`.
+- **Files on the main phone:** `swing_<id>.b.mp4` (written as `.part`, then renamed) and `swing_<id>.b.json`: `{v, fps, durationMs, anchorOffsetMs, view, deviceName, syncMs, width, height, nudgeMs}`. The main clip is saved even if the angle never arrives. The "Angle 2 ◀ ▶" nudge in review is saved back to `.b.json`.
 - **Errors shown to the user:**
   - `E_PEER_MISSED`: the camera phone wasn't armed.
   - `E_PEER_CLIP`: the transfer was cut short.
   - `E_PEER_VERSION`: the two phones run different app versions.
   - `E_PEER_PERMISSION` (iOS): the Local Network permission was refused.
   - `E_PEER_CODE`: the pairing code was wrong.
-- **Save / Share with "Both" on screen** export one side-by-side slow-motion video (`exportSideBySideAsync`): main clip left, angle right, 720×1280 panels with a 16 px gap (1456×1280), lined up with review's shift (nudge included, and part of the cache file name). Android: `SideBySideExporter` decodes both into SurfaceTextures and draws them with GL into the encoder; verified on the HONOR (upright, in step); a 4.5 s clip exports in ~2.3 s. Keep the decoders fed with every input buffer they will take and never block on the encoder mid-stream: one-at-a-time feeding with 10 ms waits made it ~25 s. iOS: `AVMutableVideoComposition`, written blind. With one angle on screen, only that angle is exported.
+- **Save / Share with "Both" on screen** export one side-by-side slow-motion video (`exportSideBySideAsync`): main clip left, angle right, 720×1280 panels with a 16 px gap (1456×1280), lined up with review's shift (nudge included, and part of the cache file name). Android: `SideBySideExporter` decodes both into SurfaceTextures and draws them with GL into the encoder; verified on the HONOR (upright, in step); a 4.5 s clip exports in ~2.3 s. Keep the decoders fed with every input buffer they will take and never block on the encoder mid-stream: one-at-a-time feeding with 10 ms waits made it ~25 s. iOS: `AVMutableVideoComposition`, written blind (compiles; not yet run). With one angle on screen, only that angle is exported.
 - **Not done yet:** a two-phone run at the range, the paywall gate (it's a paid add-on in the plan), and angle labels burned into the side-by-side export.
 
 ### Testing with one phone (Android, over adb)
@@ -275,18 +275,27 @@ Measured on the HONOR (2026-10-12, golfer about 3 m away):
 - **Claps at 3 m** read **−31 to −45 dB**, below the original −27.5 dB floor, which is why it's now −32. A struck ball should be ~15–20 dB louder.
 - **Moving the phone itself** reads 80–95%, so the app needs a tripod.
 
-## iOS: first build on the Mac
+## iOS: building on the Mac
+
+First built 2026-12-07 on a MacBook Air (Apple silicon, macOS 26.6, Xcode 27.2, iOS 27.2 simulator). The Swift compiled first time; the only blockers were the two project-setup problems below, both now fixed in config.
 
 ### Setup
 
-1. Install Xcode (App Store) and accept the licence.
-2. `brew install node@22 watchman cocoapods`
-3. `git clone <repo> && cd simple_swing && npm ci`
-4. `npx expo prebuild -p ios`
-5. Connect the iPhone or iPad by cable, then run `npx expo run:ios --device`.
-6. Signing: in Xcode, open `ios/SimpleSwing.xcworkspace` → target → Signing & Capabilities. Pick your Apple ID as a "Personal Team". This is free; builds expire after 7 days. The paid account is only needed for TestFlight and the App Store.
+1. Install Xcode (App Store), open it once and accept the licence.
+2. Install [Homebrew](https://brew.sh), then `brew install node@22 watchman cocoapods`.
+3. **Point the command-line tools back at Xcode:** installing Homebrew installs Apple's Command Line Tools and can make them the active developer directory, after which `xcodebuild` fails with "requires Xcode". Fix with `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`.
+4. `git clone git@github.com:dylanleong/simply_swing.git && cd simply_swing && npm ci`
+5. `npx expo prebuild -p ios --clean`
+6. Simulator: `npx expo run:ios`. Device: connect the iPhone or iPad by cable and run `npx expo run:ios --device`.
+7. Signing: sign in under Xcode → Settings → Accounts. The team comes from `ios.appleTeamId` in `app.json` (don't set it in Xcode's Signing tab: `ios/` is regenerated). See "Signing and accounts" for the free-team HealthKit limit.
 
-Expect compile errors. The Swift was written blind against the SDK 57 sources. Paste the errors into the session.
+The simulator has no camera, so it only checks that the app launches and the JS screens work; everything below needs a device.
+
+### Fixed during the first build (keep these)
+
+- **iOS 27 requires the UIScene life cycle.** Without it the app is killed at launch (`UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption`). `app.json` turns on `expo-build-properties` → `ios.enableSceneSupport` (needs `expo` ≥ 57.0.23), which makes prebuild point the scene manifest at Expo's `EXExpoAppSceneDelegate`. Remove the flag when moving to SDK 58, which does this by default.
+- **"Multiple commands produce …/SimpleSwingWatch.app/PrivacyInfo.xcprivacy".** React Native's privacy-manifest aggregation (Podfile `post_install`) adds the phone's manifest to every plain-application target, and apple-targets' watch app is one. `plugins/with-watch-privacy-fix.js` appends a Podfile step that takes it back out of watchOS targets; the watch keeps its own `targets/watch/PrivacyInfo.xcprivacy`.
+- **Warnings left on purpose:** Swift 6 `Sendable` warnings in `CaptureEngine.swift` (the export `Task` reads `PendingClip`/engine state off the engine queue) and `PeerLink.swift` (device name hop). Review them for real races rather than silencing with `@unchecked Sendable`.
 
 ### Verify on the first device run
 
@@ -309,12 +318,14 @@ Expect compile errors. The Swift was written blind against the SDK 57 sources. P
 ### Not yet on iOS
 
 - Touch-mute of the impact detector (Android catches touches natively). On iOS it needs a JS→native "user touched" call or a window gesture recogniser.
-- Apple Watch: written (see "Apple Watch" above), not yet compiled.
+- Apple Watch: compiles (see "Apple Watch" above), not yet run on a watch.
 
 ## Signing and accounts
 
 - **Bundle / package id `app.simpleswing`** is a placeholder. It's permanent after the first store upload, so confirm it (a reverse domain you own) beforehand.
 - **Play upload key:** `~/.android/simpleswing-upload.jks` on the Linux VM, with credentials in `~/.gradle/gradle.properties`. **Back both up together.** Only `bundleRelease` uses it.
+- **Apple team:** `ios.appleTeamId` in `app.json` is `6K7DNADH2C`, the free Personal Team (device builds expire after 7 days). Change it to the paid team's id once the Apple Developer account exists.
+  - **To check on the first device build:** the phone and watch both request the HealthKit entitlement (`app.json` `ios.entitlements`, `targets/watch/expo-target.config.js`). If a free team can't sign HealthKit, signing fails there; the phone only needs it for the optional `startWatchApp`, so it could be dropped from the phone for free-team builds.
 - **No store accounts yet.**
   - **Apple Developer** (US$99/yr): needed for TestFlight and the App Store. Apply for the Small Business Program too.
   - **Google Play** (US$25): a new personal account must run a closed test with 12 testers for 14 days before production. Start that about 3 weeks before launch.
@@ -324,7 +335,7 @@ Expect compile errors. The Swift was written blind against the SDK 57 sources. P
 0. **Device-check the release hardening.** Verified on the HONOR (2026-10-16): the chime plays (notification usage), Swings no longer dims, Save to Photos works with `READ_MEDIA_*` blocked, the HONOR clock fix still applies, "Swing not found", and pairing both ways against `multicam-peer.py` (wrong code refused, 2 s lockout, right code pairs, angles arrive, a path-traversal id and an overflow window are rejected, the app survives). Still to check: tapping away mid-post-roll (needs a real impact), the auto-delete confirmation with old swings, the OnePlus, and a real two-phone pairing.
 1. **Multicam:** the first two-phone run worked (2026-10-15). Still to check: clap alignment frame by frame, and why one SAVE got `REJECT busy` from the camera phone (probably still waking from standby right after the main phone's app restarted).
 2. **Range session** with the current Android build. Record Levels readings (dB, "swing P/T", shutter) for your strikes versus neighbours'. Also measure battery and warmth over 1 hour.
-3. **iOS first build** on the Mac and fix compile errors. Then work through the checklist above.
+3. **iOS on a device.** The build compiles and launches (2026-12-07); next, run it on an iPhone and work through the checklist above.
 4. **Tune thresholds** from the range data, on both platforms. The constants are `ImpactDetector.minLevelDb/marginDb` and `MotionGate.minMotion/thresholdFactor`.
 5. **Play policy.** `READ_MEDIA_*` are now blocked (confirm Save to Photos still works on Android 13+). **Keep `INTERNET`:** the second-camera link needs it for local sockets. Nothing leaves the local network, so "Data Not Collected" still holds. Answers for the Play forms are in `docs/release/privacy-declarations.md`.
 6. **Purchases.** A £14.99 lifetime unlock via `expo-iap`. The free tier allows 3 auto-saves per session; `src/lib/trigger-quota.ts` is ready to wire to `SwingCapture.setAutoTrigger`.
