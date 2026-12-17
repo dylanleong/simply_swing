@@ -13,7 +13,8 @@ import { useTheme } from '@/hooks/use-theme';
 import {
   AUTO_DELETE_OPTIONS,
   CAMERA_OPTIONS,
-  FPS_OPTIONS,
+  effectiveFps,
+  fpsChoices,
   LOOKBACK_OPTIONS,
   PRE_ROLL_OPTIONS,
   type CaptureSettings,
@@ -101,7 +102,8 @@ export default function SettingsScreen() {
   };
 
   // The camera picks the best rate it can sustain, so unsupported choices are shown but disabled.
-  const fpsSupported = (fps: number) => supportedFps == null || supportedFps.length === 0 || supportedFps.includes(fps);
+  const fpsOptions = fpsChoices(supportedFps);
+  const noSlowMotion = fpsOptions.every((c) => c.value === 60 || c.disabled);
 
   return (
     <ThemedView style={styles.container}>
@@ -123,12 +125,16 @@ export default function SettingsScreen() {
             </Setting>
             <Setting
               label="Frame rate"
-              help="Higher is smoother slow motion of the club, but warms the phone and uses more storage.">
+              help={
+                noSlowMotion
+                  ? `This camera can't record slow motion: swings save at ${fpsOptions[0].label}.`
+                  : 'Higher is smoother slow motion of the club, but warms the phone and uses more storage.'
+              }>
               <Segmented
                 accessibilityLabel="Frame rate"
-                value={settings.fps}
+                value={effectiveFps(settings.fps, fpsOptions)}
                 onChange={(fps) => update({ fps })}
-                options={FPS_OPTIONS.map((fps) => ({ value: fps, label: `${fps} fps`, disabled: !fpsSupported(fps) }))}
+                options={fpsOptions}
               />
             </Setting>
             <Setting inline label="Sharp mode" help="Faster shutter for a crisper club and ball, slightly darker video. Best outdoors.">

@@ -1,6 +1,8 @@
 import {
   clampRoi,
   DEFAULT_SETTINGS,
+  effectiveFps,
+  fpsChoices,
   isPairingCode,
   MIN_ROI_SIZE,
   pairingCodeDigits,
@@ -122,5 +124,33 @@ describe('pairing codes', () => {
     expect(pairingCodeDigits('482 913')).toBe('482913');
     expect(pairingCodeDigits('482-9135')).toBe('482913');
     expect(pairingCodeDigits('abc')).toBe('');
+  });
+});
+
+describe('fpsChoices', () => {
+  const view = (supported: number[] | null) =>
+    fpsChoices(supported).map((c) => `${c.label}${c.disabled ? ' (off)' : ''}`);
+
+  it('labels normal speed with the real rate when the camera tops out at 30', () => {
+    // HONOR back camera: 30 fps regular video, 120/240 high speed.
+    expect(view([30, 120, 240])).toEqual(['30 fps', '120 fps', '240 fps']);
+  });
+
+  it('disables only the slow-motion rates the camera lacks', () => {
+    // HONOR front camera.
+    expect(view([30])).toEqual(['30 fps', '120 fps (off)', '240 fps (off)']);
+    expect(view([60, 120])).toEqual(['60 fps', '120 fps', '240 fps (off)']);
+  });
+
+  it('offers everything while the camera is unknown', () => {
+    expect(view(null)).toEqual(['60 fps', '120 fps', '240 fps']);
+    expect(view([])).toEqual(['60 fps', '120 fps', '240 fps']);
+  });
+
+  it('shows the rate that will record, without changing the preference', () => {
+    expect(effectiveFps(240, fpsChoices([30]))).toBe(60);
+    expect(effectiveFps(240, fpsChoices([60, 120]))).toBe(120);
+    expect(effectiveFps(120, fpsChoices([30, 120, 240]))).toBe(120);
+    expect(effectiveFps(60, fpsChoices(null))).toBe(60);
   });
 });

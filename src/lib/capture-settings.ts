@@ -55,6 +55,33 @@ export type CaptureSettings = {
 };
 
 export const FPS_OPTIONS = [60, 120, 240] as const;
+
+export type FpsChoice = { value: CaptureSettings['fps']; label: string; disabled: boolean };
+
+/**
+ The frame-rate choices for a camera that reports `supported` (null or empty: not known yet, so
+ offer all). 60 means normal-speed video, the best rate up to 60 the camera has, and is labelled with
+ that rate (many phones top out at 30 outside slow motion). 120 and 240 are slow motion and are
+ disabled when the camera can't do them.
+ */
+export function fpsChoices(supported: readonly number[] | null): FpsChoice[] {
+  const known = supported != null && supported.length > 0;
+  const normal = known ? Math.max(0, ...supported.filter((f) => f <= 60)) : 60;
+  return FPS_OPTIONS.map((fps) =>
+    fps === 60
+      ? { value: fps, label: `${normal || 60} fps`, disabled: false }
+      : { value: fps, label: `${fps} fps`, disabled: known && !supported.includes(fps) }
+  );
+}
+
+/**
+ The choice that will actually record for a saved preference: the highest available one up to it,
+ as the camera falls back. The preference itself is kept (the other camera may support it).
+ */
+export function effectiveFps(fps: CaptureSettings['fps'], choices: readonly FpsChoice[]): CaptureSettings['fps'] {
+  const usable = choices.filter((c) => !c.disabled && c.value <= fps);
+  return usable.length > 0 ? usable[usable.length - 1].value : FPS_OPTIONS[0];
+}
 export const CAMERA_OPTIONS = ['back', 'front'] as const;
 export const PRE_ROLL_OPTIONS = [2, 3, 4] as const;
 export const LOOKBACK_OPTIONS = [4, 6, 8] as const;
