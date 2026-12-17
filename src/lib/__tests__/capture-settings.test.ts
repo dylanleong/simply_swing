@@ -20,6 +20,7 @@ describe('parseSettings', () => {
       soundTrigger: false,
       seenHelp: true,
       fps: 240,
+      camera: 'front',
       preRollSec: 4,
       lookbackSec: 8,
       sensitivity: 'high',
@@ -46,6 +47,7 @@ describe('parseSettings', () => {
         soundTrigger: 'yes',
         seenHelp: true,
         fps: 1000,
+        camera: 'side',
         sensitivity: 'max',
         lastCameraName: 7,
         lastCameraCode: '12345',
@@ -57,6 +59,7 @@ describe('parseSettings', () => {
     expect(s.soundTrigger).toBe(DEFAULT_SETTINGS.soundTrigger);
     expect(s.seenHelp).toBe(true);
     expect(s.fps).toBe(DEFAULT_SETTINGS.fps);
+    expect(s.camera).toBe('back');
     expect(s.sensitivity).toBe(DEFAULT_SETTINGS.sensitivity);
     expect(s.lastCameraName).toBeNull();
     expect(s.cameraView).toBe(DEFAULT_SETTINGS.cameraView);

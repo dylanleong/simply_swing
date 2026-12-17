@@ -37,6 +37,8 @@ class RoiRecord : Record {
 /** Mirrors `CaptureConfig` in src/SwingCapture.types.ts. */
 class CaptureConfigRecord : Record {
   @Field val fps: Int = 120
+  /** "back" or "front" (CameraFacing in TS). */
+  @Field val camera: String = "back"
   @Field val preRollSec: Double = 3.0
   @Field val postRollSec: Double = 1.5
   @Field val lookbackSec: Double = 6.0
@@ -51,6 +53,7 @@ class CaptureConfigRecord : Record {
 
   fun toConfig() = CaptureConfig(
     fps = fps,
+    front = camera == "front",
     preRollUs = seconds(preRollSec, 3.0),
     postRollUs = seconds(postRollSec, 1.5),
     lookbackUs = seconds(lookbackSec, 6.0),
@@ -85,4 +88,6 @@ data class CaptureConfig(
   val savePracticeSwings: Boolean = false,
   /** Chime when a swing is saved (main / solo phone only). */
   val savedSound: Boolean = true,
+  /** Film with the front camera (above the screen) instead of the back one. */
+  val front: Boolean = false,
 )

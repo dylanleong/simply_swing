@@ -129,8 +129,8 @@ class SwingCaptureModule : Module() {
       Permissions.askForPermissionsWithPermissionsManager(appContext.permissions, promise, *PERMISSIONS)
     }
 
-    AsyncFunction("getCapabilitiesAsync") {
-      val fps = engine.supportedFps()
+    AsyncFunction("getCapabilitiesAsync") { camera: String? ->
+      val fps = engine.supportedFps(front = camera == "front")
       mapOf("supportedFps" to fps, "highSpeed" to fps.any { it >= 120 }, "volumeKeyTrigger" to true)
     }
 

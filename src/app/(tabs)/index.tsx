@@ -59,6 +59,7 @@ import SwingCapture, {
 function captureConfig(s: CaptureSettings): CaptureConfig {
   return {
     fps: s.fps,
+    camera: s.camera,
     preRollSec: s.preRollSec,
     postRollSec: POST_ROLL_SEC,
     lookbackSec: s.lookbackSec,

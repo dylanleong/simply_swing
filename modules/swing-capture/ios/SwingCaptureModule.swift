@@ -49,8 +49,8 @@ public class SwingCaptureModule: Module, CaptureEngineListener {
       return Self.permissionResponse()
     }
 
-    AsyncFunction("getCapabilitiesAsync") { () -> [String: Any] in
-      let fps = self.engine.supportedFps()
+    AsyncFunction("getCapabilitiesAsync") { (camera: String?) -> [String: Any] in
+      let fps = self.engine.supportedFps(front: camera == "front")
       var volumeKeys = false
       if #available(iOS 17.2, *) { volumeKeys = true }
       return ["supportedFps": fps, "highSpeed": fps.contains { $0 >= 120 }, "volumeKeyTrigger": volumeKeys]

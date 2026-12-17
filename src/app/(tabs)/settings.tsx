@@ -12,6 +12,7 @@ import { useLayout } from '@/hooks/use-layout';
 import { useTheme } from '@/hooks/use-theme';
 import {
   AUTO_DELETE_OPTIONS,
+  CAMERA_OPTIONS,
   FPS_OPTIONS,
   LOOKBACK_OPTIONS,
   PRE_ROLL_OPTIONS,
@@ -24,6 +25,8 @@ import { formatBytes, pruneQuestion, swingsToPrune } from '@/lib/swing-library';
 import { alertDeleteFailed } from '@/lib/storage-alert';
 import { listSwings, listSwingsAsync, pruneOldSwings } from '@/lib/swing-store';
 import SwingCapture from '../../../modules/swing-capture';
+
+const CAMERA_LABELS: Record<CaptureSettings['camera'], string> = { back: 'Back', front: 'Front' };
 
 const SENSITIVITY_HELP: Record<Sensitivity, string> = {
   low: 'Only loud strikes count. Best at a busy range.',
@@ -54,10 +57,22 @@ export default function SettingsScreen() {
     useCallback(() => {
       setSettings(loadCaptureSettings());
       refreshStorage();
-      SwingCapture.getCapabilitiesAsync()
-        .then((c) => setSupportedFps(c.supportedFps))
-        .catch(() => setSupportedFps(null));
     }, [refreshStorage])
+  );
+
+  // The front camera is usually slower than the back one, so the rates on offer follow the choice.
+  const camera = settings.camera;
+  useFocusEffect(
+    useCallback(() => {
+      let stale = false;
+      setSupportedFps(null);
+      SwingCapture.getCapabilitiesAsync(camera)
+        .then((c) => !stale && setSupportedFps(c.supportedFps))
+        .catch(() => !stale && setSupportedFps(null));
+      return () => {
+        stale = true;
+      };
+    }, [camera])
   );
 
   const update = (patch: Partial<CaptureSettings>) => {
@@ -95,6 +110,16 @@ export default function SettingsScreen() {
           <ThemedText type="subtitle">Settings</ThemedText>
 
           <Section title="Recording">
+            <Setting
+              label="Camera"
+              help="Front lets you see yourself on the screen while you swing. The preview is mirrored; saved swings are not. It usually records at a lower frame rate than the back camera.">
+              <Segmented
+                accessibilityLabel="Camera"
+                value={settings.camera}
+                onChange={(camera) => update({ camera })}
+                options={CAMERA_OPTIONS.map((value) => ({ value, label: CAMERA_LABELS[value] }))}
+              />
+            </Setting>
             <Setting
               label="Frame rate"
               help="Higher is smoother slow motion of the club, but warms the phone and uses more storage.">

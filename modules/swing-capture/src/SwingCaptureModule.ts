@@ -1,6 +1,7 @@
 import { NativeModule, requireNativeModule, type PermissionResponse } from 'expo';
 
 import type {
+  CameraFacing,
   CameraView,
   CaptureCapabilities,
   CaptureConfig,
@@ -13,7 +14,8 @@ declare class SwingCaptureModule extends NativeModule<SwingCaptureModuleEvents> 
   /** Camera + microphone. */
   getPermissionsAsync(): Promise<PermissionResponse>;
   requestPermissionsAsync(): Promise<PermissionResponse>;
-  getCapabilitiesAsync(): Promise<CaptureCapabilities>;
+  /** What [camera] (the back one by default) can do. */
+  getCapabilitiesAsync(camera?: CameraFacing): Promise<CaptureCapabilities>;
   /**
    * Configures the engine. The camera opens once a SwingCaptureView is on screen and stops when it
    * leaves (or the app is backgrounded); state changes arrive via `onStateChange`.

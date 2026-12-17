@@ -7,12 +7,14 @@ package app.simpleswing.capture
  */
 object Orientation {
   /**
-   * Clockwise rotation that shows a back-camera frame upright for a display turned [displayRotation]
+   * Clockwise rotation that shows a camera frame upright for a display turned [displayRotation]
    * degrees: Android's JPEG orientation formula with the display rotation in place of the device
-   * orientation (they turn opposite ways). Goes in the clip's orientation hint.
+   * orientation (they turn opposite ways). A [front] camera looks the other way, so its picture
+   * turns the other way with the device. Goes in the clip's orientation hint; the clip itself is
+   * stored unmirrored.
    */
-  fun clipOrientation(sensorOrientation: Int, displayRotation: Int): Int =
-    ((sensorOrientation - displayRotation) % 360 + 360) % 360
+  fun clipOrientation(sensorOrientation: Int, displayRotation: Int, front: Boolean = false): Int =
+    ((sensorOrientation + (if (front) displayRotation else -displayRotation)) % 360 + 360) % 360
 
   /** True when the upright picture is a quarter turn from the stream, i.e. portrait from a landscape sensor. */
   fun isQuarterTurn(sensorOrientation: Int, displayRotation: Int): Boolean =

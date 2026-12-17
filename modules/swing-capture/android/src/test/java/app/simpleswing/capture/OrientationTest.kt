@@ -29,6 +29,15 @@ class OrientationTest {
   }
 
   @Test
+  fun `a front camera turns the other way with the device`() {
+    // Front sensors are usually mounted at 270.
+    assertEquals(270, Orientation.clipOrientation(270, 0, front = true))
+    assertEquals(0, Orientation.clipOrientation(270, 90, front = true))
+    assertEquals(180, Orientation.clipOrientation(270, 270, front = true))
+    assertEquals(90, Orientation.clipOrientation(270, 180, front = true))
+  }
+
+  @Test
   fun `upright size swaps for a quarter turn`() {
     assertEquals(1080 to 1920, Orientation.uprightSize(1920, 1080, 90))
     assertEquals(1080 to 1920, Orientation.uprightSize(1920, 1080, 270))

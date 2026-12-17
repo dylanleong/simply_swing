@@ -291,7 +291,7 @@ class CaptureEngine private constructor(private val context: Context) {
 
   /** Any thread: the rotation that shows a clip saved now upright (a phone that isn't on screen counts as upright). */
   private fun clipOrientation(fmt: CaptureFormat): Int =
-    Orientation.clipOrientation(fmt.sensorOrientation, previewHost?.displayRotationDegrees() ?: 0)
+    Orientation.clipOrientation(fmt.sensorOrientation, previewHost?.displayRotationDegrees() ?: 0, fmt.front)
 
   /** Under [triggerLock]. */
   private fun startPending(clip: PendingClip) {
@@ -309,7 +309,7 @@ class CaptureEngine private constructor(private val context: Context) {
     }
   }
 
-  fun supportedFps(): List<Int> = CameraFormats.supportedFps(cameraManager)
+  fun supportedFps(front: Boolean = false): List<Int> = CameraFormats.supportedFps(cameraManager, front)
 
   // ---- Preview host hooks (main thread) ----
 
@@ -387,7 +387,7 @@ class CaptureEngine private constructor(private val context: Context) {
   private fun startInternal(config: CaptureConfig) {
     stopPipeline()
     try {
-      val (fmt, range) = CameraFormats.select(cameraManager, if (standby) STANDBY_FPS else config.fps)
+      val (fmt, range) = CameraFormats.select(cameraManager, if (standby) STANDBY_FPS else config.fps, config.front)
       this.config = config
       format = fmt
       fpsRange = range

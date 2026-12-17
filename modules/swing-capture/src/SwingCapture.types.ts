@@ -11,6 +11,13 @@ export const AUTO_TRIGGER_SOURCES: readonly TriggerSource[] = ['watch', 'impact'
 /** auto = the watch senses swings on the wrist; tap = watch SAVE button only; off = ignore the watch. */
 export type WatchMode = 'auto' | 'tap' | 'off';
 
+/**
+ * Which camera films. 'front' is the one above the screen, so the golfer can see the picture while
+ * swinging. Its preview is mirrored like a mirror; saved clips are not (a right-hander stays one).
+ * Front cameras usually top out at a lower frame rate; the engine falls back as it does for `fps`.
+ */
+export type CameraFacing = 'back' | 'front';
+
 /** A camera's angle on the golfer: down the line (behind the hands, along the target line) or face on. */
 export type CameraView = 'dtl' | 'faceOn';
 
@@ -24,6 +31,8 @@ export type PeerRole = 'solo' | 'main' | 'camera';
 export type NormalizedRect = { x: number; y: number; width: number; height: number };
 
 export type CaptureConfig = {
+  /** Back camera unless set; an older native side ignores it. */
+  camera?: CameraFacing;
   /** Requested capture rate; the engine falls back to the best supported rate. */
   fps: 60 | 120 | 240;
   /** Seconds kept before the impact instant (impact triggers). */

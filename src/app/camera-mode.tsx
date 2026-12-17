@@ -41,6 +41,7 @@ const DIM_AFTER_MS = 30_000;
 function cameraConfig(s: CaptureSettings): CaptureConfig {
   return {
     fps: s.fps,
+    camera: s.camera,
     preRollSec: Math.max(...PRE_ROLL_OPTIONS),
     postRollSec: POST_ROLL_SEC,
     lookbackSec: Math.max(...LOOKBACK_OPTIONS),

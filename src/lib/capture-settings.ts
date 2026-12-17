@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 
-import type { CameraView, NormalizedRect, WatchMode } from '../../modules/swing-capture/src/SwingCapture.types';
+import type { CameraFacing, CameraView, NormalizedRect, WatchMode } from '../../modules/swing-capture/src/SwingCapture.types';
 import { CLUBS, type Club } from './swing-notes';
 
 export type Sensitivity = 'low' | 'medium' | 'high';
@@ -21,6 +21,8 @@ export type CaptureSettings = {
   lookbackSec: 4 | 6 | 8;
   /** How loud a strike must be to count. */
   sensitivity: Sensitivity;
+  /** Which camera films: the back one, or the front one so the golfer can watch the screen. */
+  camera: CameraFacing;
   /** Favour a faster shutter (crisper club) at the cost of a slightly darker image. */
   sharpMode: boolean;
   /** Delete clips older than this many days; 0 keeps everything. */
@@ -48,6 +50,7 @@ export type CaptureSettings = {
 };
 
 export const FPS_OPTIONS = [60, 120, 240] as const;
+export const CAMERA_OPTIONS = ['back', 'front'] as const;
 export const PRE_ROLL_OPTIONS = [2, 3, 4] as const;
 export const LOOKBACK_OPTIONS = [4, 6, 8] as const;
 export const SENSITIVITY_OPTIONS = ['low', 'medium', 'high'] as const;
@@ -69,6 +72,7 @@ export const DEFAULT_SETTINGS: CaptureSettings = {
   soundTrigger: true,
   seenHelp: false,
   fps: 120,
+  camera: 'back',
   preRollSec: 3,
   lookbackSec: 6,
   // iPhone and iPad microphones read a strike quieter than the Android phones Medium was tuned on
@@ -149,6 +153,7 @@ export function parseSettings(json: string | null): CaptureSettings {
     soundTrigger: bool(raw.soundTrigger, d.soundTrigger),
     seenHelp: bool(raw.seenHelp, d.seenHelp),
     fps: oneOf(FPS_OPTIONS, raw.fps, d.fps),
+    camera: oneOf(CAMERA_OPTIONS, raw.camera, d.camera),
     preRollSec: oneOf(PRE_ROLL_OPTIONS, raw.preRollSec, d.preRollSec),
     lookbackSec: oneOf(LOOKBACK_OPTIONS, raw.lookbackSec, d.lookbackSec),
     sensitivity: oneOf(SENSITIVITY_OPTIONS, raw.sensitivity, d.sensitivity),

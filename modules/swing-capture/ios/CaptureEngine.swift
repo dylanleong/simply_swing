@@ -68,6 +68,11 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
   private var _activeFps = 0
   /// Clockwise turn that shows sensor frames upright for the interface (from SwingCaptureView); 90 = portrait.
   private var _previewRotation = 90
+  /// The front camera is the one running (set with the session, read by the preview view).
+  private var _front = false
+  /// Clockwise turn that shows the stored frames upright: the interface's for the back camera, and
+  /// the front camera's own (its frames are saved unmirrored). Callers hold the lock.
+  private var _frameRotation: Int { _front ? Orientation.frontRotation(_previewRotation) : _previewRotation }
   private var lastTrigger = -Double.infinity
 
   // MARK: Capture-queue state
@@ -249,6 +254,9 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     locked { _previewRotation = degrees }
   }
 
+  /// Whether the front camera is the one running: its preview is mirrored and turned differently.
+  var isFront: Bool { locked { _front } }
+
   /// Returns true if the trigger was accepted. `time` defaults to now (button presses).
   @discardableResult
   func trigger(_ source: TriggerSource, at time: Double? = nil) -> Bool {
@@ -277,8 +285,8 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
       window: ClipWindows.forTrigger(source, at: t, config: cfg),
       fps: _activeFps,
       id: "swing_\(Int64(Date().timeIntervalSince1970 * 1000))",
-      rotation: _previewRotation,
-      size: Self.uprightSize(format: _format, rotation: _previewRotation),
+      rotation: _frameRotation,
+      size: Self.uprightSize(format: _format, rotation: _frameRotation),
       chime: cfg.savedSound
     )
     _state = .triggered
@@ -301,8 +309,8 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
       return false
     }
     let clip = PendingClip(
-      source: .manual, window: window, fps: _activeFps, id: id, rotation: _previewRotation,
-      size: Self.uprightSize(format: _format, rotation: _previewRotation), forPeer: true
+      source: .manual, window: window, fps: _activeFps, id: id, rotation: _frameRotation,
+      size: Self.uprightSize(format: _format, rotation: _frameRotation), forPeer: true
     )
     _state = .triggered
     let format = _format
@@ -329,9 +337,9 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     }
   }
 
-  /// Frame rates the back camera offers (≤ 1080p), for the Settings screen.
-  func supportedFps() -> [Int] {
-    guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) else { return [] }
+  /// Frame rates the back or front camera offers (≤ 1080p), for the Settings screen.
+  func supportedFps(front: Bool = false) -> [Int] {
+    guard let device = Self.camera(front: front) else { return [] }
     let best = Self.candidateFormats(device).map(Self.maxFps).max() ?? 0
     return [60, 120, 240].filter { $0 <= best }
   }
@@ -358,7 +366,7 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
 
     if !standby && Self.micAllowed { Self.applyAudioSession(force: true) }
     do {
-      try setUpSession(fps: standby ? Self.standbyFps : cfg.fps, sharp: cfg.sharpMode, withAudio: !standby)
+      try setUpSession(fps: standby ? Self.standbyFps : cfg.fps, front: cfg.front, sharp: cfg.sharpMode, withAudio: !standby)
     } catch let e as SetupError {
       fail(code: e.code, message: e.message)
       return
@@ -386,19 +394,31 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     let message: String
   }
 
-  private func setUpSession(fps requested: Int, sharp: Bool, withAudio: Bool) throws {
+  private static func camera(front: Bool) -> AVCaptureDevice? {
+    AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: front ? .front : .back)
+  }
+
+  private func setUpSession(fps requested: Int, front: Bool, sharp: Bool, withAudio: Bool) throws {
     if AVCaptureDevice.authorizationStatus(for: .video) != .authorized {
       throw SetupError(code: "E_PERMISSION", message: "Camera access is off for SimpleSwing")
     }
-    guard let device = device ?? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) else {
-      throw SetupError(code: "E_NO_CAMERA", message: "No back camera found")
+    let position: AVCaptureDevice.Position = front ? .front : .back
+    let current = self.device?.position == position ? self.device : nil
+    guard let device = current ?? Self.camera(front: front) else {
+      throw SetupError(code: "E_NO_CAMERA", message: "No \(front ? "front" : "back") camera found")
     }
-    self.device = device
 
     session.beginConfiguration()
     defer { session.commitConfiguration() }
     session.sessionPreset = .inputPriority
 
+    // The other camera was chosen in Settings: swap the input (the outputs and the preview stay).
+    if let input = videoInput, input.device != device {
+      session.removeInput(input)
+      videoInput = nil
+    }
+    self.device = device
+    locked { _front = front }
     if videoInput == nil {
       let input = try AVCaptureDeviceInput(device: device)
       guard session.canAddInput(input) else { throw CaptureException("Camera unavailable") }
@@ -718,7 +738,8 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     guard w > 2, h > 2 else { return }
     let y = base.assumingMemoryBound(to: UInt8.self)
 
-    let rotation = locked { _previewRotation }
+    // The golfer box is drawn on the preview, which is mirrored for the front camera; the frames aren't.
+    let (rotation, mirrored) = locked { (_frameRotation, _front) }
     let quarterTurn = rotation % 180 == 90
     let mw = quarterTurn ? Self.motionShort : Self.motionLong
     let mh = quarterTurn ? Self.motionLong : Self.motionShort
@@ -726,7 +747,8 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     var luma = [UInt8](repeating: 0, count: mw * mh)
     for j in 0..<mh {
       for i in 0..<mw {
-        let (sx, sy) = Orientation.storedPoint(u: (Double(i) + 0.5) / Double(mw), v: (Double(j) + 0.5) / Double(mh), rotation: rotation)
+        let u = (Double(i) + 0.5) / Double(mw)
+        let (sx, sy) = Orientation.storedPoint(u: mirrored ? 1 - u : u, v: (Double(j) + 0.5) / Double(mh), rotation: rotation)
         let bx = min(w - 2, max(0, Int(sx * Double(w))))
         let by = min(h - 2, max(0, Int(sy * Double(h))))
         let o = by * stride + bx

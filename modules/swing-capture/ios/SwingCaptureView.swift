@@ -78,8 +78,11 @@ class SwingCaptureView: ExpoView {
     CaptureEngine.shared.setPreviewRotation(angle)
     guard let connection = previewLayer.connection else { return }
     if #available(iOS 17.0, *) {
-      if connection.isVideoRotationAngleSupported(CGFloat(angle)) { connection.videoRotationAngle = CGFloat(angle) }
+      // The front camera's preview is mirrored by the layer (like a mirror), and its landscapes are swapped.
+      let turn = CaptureEngine.shared.isFront ? Orientation.frontRotation(angle) : angle
+      if connection.isVideoRotationAngleSupported(CGFloat(turn)) { connection.videoRotationAngle = CGFloat(turn) }
     } else if connection.isVideoOrientationSupported {
+      // videoOrientation allows for which camera it is by itself.
       // VERIFY: landscapeRight (home button on the right) is the 0° case for the back camera.
       switch angle {
       case 0: connection.videoOrientation = .landscapeRight

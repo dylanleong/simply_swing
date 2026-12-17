@@ -59,6 +59,8 @@ struct RoiRecord: Record {
 /// Mirrors `CaptureConfig` in src/SwingCapture.types.ts.
 struct CaptureConfigRecord: Record {
   @Field var fps: Int = 120
+  /// "back" or "front" (CameraFacing in TS). Older JS without the field gets the back camera.
+  @Field var camera: String = "back"
   @Field var preRollSec: Double = 3
   @Field var postRollSec: Double = 1.5
   @Field var lookbackSec: Double = 6
@@ -81,6 +83,7 @@ struct CaptureConfigRecord: Record {
     }
     return CaptureConfig(
       fps: min(max(fps, 1), 480),
+      front: camera == "front",
       preRoll: seconds(preRollSec, 3, max: 30),
       postRoll: seconds(postRollSec, 1.5, max: 30),
       lookback: seconds(lookbackSec, 6, max: 30),
@@ -99,6 +102,8 @@ struct CaptureConfigRecord: Record {
 /// Plain engine config (seconds), free of Expo types.
 struct CaptureConfig {
   var fps: Int
+  /// Film with the front camera (above the screen) instead of the back one.
+  var front: Bool
   var preRoll: Double
   var postRoll: Double
   var lookback: Double
