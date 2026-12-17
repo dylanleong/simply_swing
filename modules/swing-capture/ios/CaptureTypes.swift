@@ -24,7 +24,7 @@ enum EngineState: String {
   case standby
 }
 
-/// Golfer box, normalised 0..1 in upright (portrait) preview coordinates.
+/// Golfer box, normalised 0..1 in the preview's on-screen coordinates.
 struct NormalizedRoi: Equatable {
   var x: Double
   var y: Double

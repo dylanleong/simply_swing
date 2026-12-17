@@ -67,7 +67,8 @@ class SwingCaptureView: ExpoView {
     // VERIFY: the scene's interfaceOrientation is already the new one when layoutSubviews runs after
     // a rotation (it is for full-screen apps; iOS 17's AVCaptureDevice.RotationCoordinator follows
     // the device instead, which is wrong for a portrait-locked phone on its side).
-    let orientation = window?.windowScene?.interfaceOrientation ?? .portrait
+    // Off screen (being torn down or not yet shown) there's no scene to ask: keep the last rotation.
+    guard let orientation = window?.windowScene?.interfaceOrientation else { return }
     let angle: Int
     switch orientation {
     case .landscapeRight: angle = 0

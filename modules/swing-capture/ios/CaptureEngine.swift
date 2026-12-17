@@ -246,11 +246,11 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     }
   }
 
-  /// The preview's rotation (see SwingCaptureView): clips triggered from now on and the motion
-  /// thumbnail follow it. Main thread.
   /// Posted (on the capture queue) each time the engine arms: after a start, a reconfigure or standby.
   static let didArm = Notification.Name("SwingCaptureEngineDidArm")
 
+  /// The preview's rotation (see SwingCaptureView): clips triggered from now on and the motion
+  /// thumbnail follow it. Main thread.
   func setPreviewRotation(_ degrees: Int) {
     locked { _previewRotation = degrees }
   }
@@ -639,14 +639,14 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     let (samples, rate) = decoded
     if detector == nil || detectorRate != rate {
       detectorRate = rate
-      detector = ImpactDetector(sampleRate: rate, sensitivity: config?.sensitivity ?? 0.5) { [weak self] t, level, margin, loud in
-        self?.onImpactCandidate(time: t, levelDb: level, marginDb: margin, loudEnough: loud)
+      detector = ImpactDetector(sampleRate: rate, sensitivity: config?.sensitivity ?? 0.5) { [weak self] t, level, _, loud in
+        self?.onImpactCandidate(time: t, levelDb: level, loudEnough: loud)
       }
     }
     samples.withUnsafeBufferPointer { detector?.process($0, startTime: time) }
   }
 
-  private func onImpactCandidate(time: Double, levelDb: Double, marginDb: Double, loudEnough: Bool) {
+  private func onImpactCandidate(time: Double, levelDb: Double, loudEnough: Bool) {
     // With the watch sensing, the wrist decides instead of the camera (see TriggerFusion).
     if loudEnough && time >= muteImpactUntil && impactTrigger && wristDecides() {
       onFusionSound(time: time, levelDb: levelDb, minLevelDb: detector?.minLevelDb ?? 0)

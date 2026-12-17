@@ -9,8 +9,8 @@
     `lateUs`, so a real shot isn't lost.
 
  Callers pass times on the capture clock (microseconds) and call `poll` at `nextDeadlineUs()`. Not
- thread-safe; the engine uses it on its capture queue only. Pure Swift (no Foundation), so it's
- unit-tested on Linux.
+ thread-safe; the engine uses it on its capture queue only. Pure Swift (no Foundation), so it
+ can be tested outside Xcode.
  */
 final class TriggerFusion {
   enum Kind: Equatable {

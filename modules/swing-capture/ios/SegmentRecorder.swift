@@ -26,11 +26,10 @@ final class SegmentRecorder: NSObject, AVAssetWriterDelegate {
     let end: Double
   }
 
-  /// A playable file made from segments. Capture-clock seconds of its first video frame and its end.
+  /// A playable file made from segments, and the capture-clock seconds of its first video frame.
   struct Source {
     let url: URL
     let start: Double
-    let end: Double
   }
 
   /// What a clip needs, picked on the queue; `write` does the file work and is safe anywhere
@@ -51,7 +50,7 @@ final class SegmentRecorder: NSObject, AVAssetWriterDelegate {
       for segment in segments {
         try out.write(contentsOf: Data(contentsOf: segment.url))
       }
-      return Source(url: url, start: segments.first?.start ?? 0, end: segments.last?.end ?? 0)
+      return Source(url: url, start: segments.first?.start ?? 0)
     }
   }
 

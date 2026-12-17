@@ -62,7 +62,7 @@ final class MotionGate {
     energies.removeAll()
   }
 
-  /// `luma` is row-major width x height, upright (portrait) orientation.
+  /// `luma` is row-major width x height, turned the way the preview shows it.
   func addFrame(time: Double, luma: [UInt8], width: Int, height: Int) {
     lock.lock()
     defer { lock.unlock() }
