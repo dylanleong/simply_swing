@@ -14,11 +14,15 @@ describe('planSwingDir', () => {
     expect(plan(names)).toEqual({
       swings: [{ id: 'swing_1', sidecar: true, thumb: true, angleClip: true, angleSidecar: true, notes: true }],
       leftovers: [],
+      restores: [],
+      pending: false,
     });
   });
 
-  it('hides a clip that is still being written (no sidecar yet)', () => {
-    expect(plan(['swing_2.mp4'], ['swing_2.mp4']).swings).toEqual([]);
+  it('hides a clip that is still being written (no sidecar yet), and says the plan is not final', () => {
+    const p = plan(['swing_2.mp4'], ['swing_2.mp4']);
+    expect(p.swings).toEqual([]);
+    expect(p.pending).toBe(true);
   });
 
   it('lists an old clip with no sidecar so it can be deleted', () => {
@@ -56,7 +60,34 @@ describe('planSwingDir', () => {
 
   it('ignores files that are not swing files', () => {
     const names = ['capture-settings.json', 'swing_x.mp4', 'notes.user.json', 'swing_9.mp4.tmp', '.DS_Store'];
-    expect(plan(names)).toEqual({ swings: [], leftovers: [] });
+    expect(plan(names)).toEqual({ swings: [], leftovers: [], restores: [], pending: false });
+  });
+
+  it('restores a replacement whose original was removed, and lists it as there', () => {
+    const { swings, restores, leftovers } = plan(['swing_11.mp4', 'swing_11.json', 'swing_11.user.json.tmp']);
+    expect(restores).toEqual(['swing_11.user.json.tmp']);
+    expect(leftovers).toEqual([]);
+    expect(swings[0].notes).toBe(true);
+  });
+
+  it('deletes a stale replacement when the original is still there', () => {
+    const { restores, leftovers } = plan(['swing_12.mp4', 'swing_12.json', 'swing_12.b.json', 'swing_12.b.json.tmp']);
+    expect(restores).toEqual([]);
+    expect(leftovers).toEqual(['swing_12.b.json.tmp']);
+  });
+
+  it('leaves a replacement being written alone, and says the plan is not final', () => {
+    const p = plan(['swing_13.mp4', 'swing_13.json', 'swing_13.user.json.tmp'], ['swing_13.user.json.tmp']);
+    expect(p.restores).toEqual([]);
+    expect(p.leftovers).toEqual([]);
+    expect(p.swings[0].notes).toBe(false);
+    expect(p.pending).toBe(true);
+  });
+
+  it('cleans up the replacement of a swing whose clip is gone', () => {
+    const { restores, leftovers } = plan(['swing_14.user.json.tmp']);
+    expect(restores).toEqual([]);
+    expect(leftovers).toEqual(['swing_14.user.json.tmp']);
   });
 
   it('treats an unreadable age as stale', () => {

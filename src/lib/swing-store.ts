@@ -2,7 +2,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 
 import { DELETE_ORDER, isSwingId, planSwingDir, type SwingFileSet } from './swing-files';
 import { parseSwing, swingsToPrune, type AngleFile, type Swing } from './swing-library';
-import { writeTextSafely } from './safe-write';
+import { existsSafely, readTextSafely as readText, readTextSafelyAsync as readTextAsync, writeTextSafely } from './safe-write';
 import { parseNotes, type SwingNotes } from './swing-notes';
 
 /*
@@ -13,22 +13,6 @@ import { parseNotes, type SwingNotes } from './swing-notes';
 /** The capture engine writes clips to <app files>/swings (Paths.document on both platforms). */
 function swingsDir() {
   return new Directory(Paths.document, 'swings');
-}
-
-function readText(file: File): string | null {
-  try {
-    return file.exists ? file.textSync() : null;
-  } catch {
-    return null;
-  }
-}
-
-async function readTextAsync(file: File): Promise<string | null> {
-  try {
-    return file.exists ? await file.text() : null;
-  } catch {
-    return null;
-  }
 }
 
 function exists(file: File): boolean {
@@ -133,8 +117,22 @@ function swingDirPlan(dir: Directory, names: readonly string[]) {
     }
   });
   for (const name of plan.leftovers) deleteFile(new File(dir, name));
+  for (const name of plan.restores) restoreReplacement(dir, name);
   return plan;
 }
+
+/** Puts a `.tmp` whose original is gone in the original's place (the plan already counts it as there). */
+function restoreReplacement(dir: Directory, tmpName: string): void {
+  try {
+    new File(dir, tmpName).move(new File(dir, tmpName.slice(0, -'.tmp'.length)));
+  } catch {
+    // Read as missing this time; the next listing tries again.
+  }
+}
+
+/** Whether a listing may be cached: nothing was cleaned, restored or still being written. */
+const settled = (plan: ReturnType<typeof planSwingDir>) =>
+  plan.leftovers.length === 0 && plan.restores.length === 0 && !plan.pending;
 
 const newestFirst = (swings: Swing[]) => swings.sort((a, b) => b.createdAt - a.createdAt);
 
@@ -150,7 +148,7 @@ export function listSwings(): Swing[] {
     if (swing) swings.push(swing);
   }
   newestFirst(swings);
-  if (listing.key != null && plan.leftovers.length === 0) cache = { key: listing.key, swings };
+  if (listing.key != null && settled(plan)) cache = { key: listing.key, swings };
   return swings;
 }
 
@@ -173,7 +171,7 @@ export async function listSwingsAsync(): Promise<Swing[]> {
   }
   newestFirst(swings);
   // Another read may have filled the cache meanwhile; the folder can't have changed if the key still matches.
-  if (listing.key != null && plan.leftovers.length === 0 && libraryKey(listing.dir, listing.names) === listing.key) {
+  if (listing.key != null && settled(plan) && libraryKey(listing.dir, listing.names) === listing.key) {
     cache = { key: listing.key, swings };
   }
   return swings;
@@ -184,14 +182,16 @@ export function getSwing(id: string | undefined): Swing | null {
   if (!isSwingId(id)) return null;
   const dir = swingsDir();
   const has = (ext: string) => exists(new File(dir, `${id}.${ext}`));
+  // The JSON files may survive only as the `.tmp` of an interrupted replacement (readText falls back to it).
+  const hasJson = (ext: string) => existsSafely(new File(dir, `${id}.${ext}`));
   if (!has('mp4')) return null;
   return readSwing(dir, {
     id,
-    sidecar: has('json'),
+    sidecar: hasJson('json'),
     thumb: has('jpg'),
     angleClip: has('b.mp4'),
-    angleSidecar: has('b.json'),
-    notes: has('user.json'),
+    angleSidecar: hasJson('b.json'),
+    notes: hasJson('user.json'),
   });
 }
 

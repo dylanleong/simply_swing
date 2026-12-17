@@ -1,17 +1,12 @@
 import { File, Paths } from 'expo-file-system';
 
 import { parseSettings, type CaptureSettings } from './capture-settings';
-import { writeTextSafely } from './safe-write';
+import { readTextSafely, writeTextSafely } from './safe-write';
 
 const settingsFile = () => new File(Paths.document, 'capture-settings.json');
 
 export function loadCaptureSettings(): CaptureSettings {
-  const file = settingsFile();
-  try {
-    return parseSettings(file.exists ? file.textSync() : null);
-  } catch {
-    return parseSettings(null);
-  }
+  return parseSettings(readTextSafely(settingsFile()));
 }
 
 /** False if the settings couldn't be written (the previous file is then kept intact). */
