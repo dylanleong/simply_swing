@@ -16,9 +16,11 @@ import kotlin.math.sqrt
  * [refractoryNs] are ignored.
  *
  * Tempo: from the last few seconds of speeds it also finds the top of the backswing (the slowest
- * moment in the [topSearchNs] before the peak: the wrist pauses as the club changes direction) and the
- * takeaway (the last moment before the top that the wrist was still, under [stillDps]). Backswing is
- * takeaway → top, downswing top → peak. Either is null if it can't be found.
+ * moment of this burst in the [topSearchNs] before the peak: the wrist pauses as the club changes
+ * direction) and the takeaway (the last moment before the burst began that the wrist was still, under
+ * [stillDps]). Both are bounded by the burst: the pause at the top can itself dip under [stillDps], and
+ * a short burst's search window can reach back into the still address. Backswing is takeaway → top,
+ * downswing top → peak. Either is null if it can't be found.
  *
  * Times are sensor timestamps (SystemClock.elapsedRealtimeNanos on modern Wear OS).
  */
@@ -82,7 +84,7 @@ class SwingDetector(
       reportedThisBurst = true
       lastSwingNs = peakTimeNs
       val topNs = findTop()
-      val takeawayNs = topNs?.let(::findTakeaway)
+      val takeawayNs = topNs?.let { findTakeaway() }
       onSwing(
         Swing(
           peakTimeNs,
@@ -103,12 +105,13 @@ class SwingDetector(
     }
   }
 
-  /** The slowest moment between the backswing and the downswing spike. */
+  /** The slowest moment of this burst between the backswing and the downswing spike. */
   private fun findTop(): Long? {
     var best: Long? = null
     var bestDps = Double.MAX_VALUE
+    val from = maxOf(peakTimeNs - topSearchNs, burstStartNs)
     forEachSample { t, dps ->
-      if (t >= peakTimeNs - topSearchNs && t <= peakTimeNs - minDownswingNs && dps < bestDps) {
+      if (t >= from && t <= peakTimeNs - minDownswingNs && dps < bestDps) {
         bestDps = dps
         best = t
       }
@@ -116,10 +119,10 @@ class SwingDetector(
     return best
   }
 
-  /** The last still moment before [topNs]: when the club started back. */
-  private fun findTakeaway(topNs: Long): Long? {
+  /** The last still moment before this burst began: when the club started back. */
+  private fun findTakeaway(): Long? {
     var last: Long? = null
-    forEachSample { t, dps -> if (t < topNs && dps < stillDps) last = t }
+    forEachSample { t, dps -> if (t < burstStartNs && dps < stillDps) last = t }
     return last
   }
 

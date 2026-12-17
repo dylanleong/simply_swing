@@ -39,7 +39,4 @@ class TempoLog(private val keep: Int = 8) {
   @Synchronized
   fun near(atUs: Long, withinUs: Long = 500_000): WristTempo? =
     entries.filter { kotlin.math.abs(it.first - atUs) <= withinUs }.minByOrNull { kotlin.math.abs(it.first - atUs) }?.second
-
-  @Synchronized
-  fun clear() = entries.clear()
 }

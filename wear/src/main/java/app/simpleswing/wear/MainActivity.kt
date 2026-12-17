@@ -36,7 +36,8 @@ import com.google.android.gms.wearable.Wearable
  * Ambient support keeps the app on the wrist between shots instead of returning to the watch face.
  */
 class MainActivity : ComponentActivity(), MessageClient.OnMessageReceivedListener {
-  private companion object {
+  companion object {
+    const val PREFS = "simpleswing"
     const val KEY_MODE = "watchMode"
   }
 
@@ -48,7 +49,7 @@ class MainActivity : ComponentActivity(), MessageClient.OnMessageReceivedListene
   private var ambient by mutableStateOf(false)
   private var sensing by mutableStateOf(false)
   private var lastSwingDps by mutableStateOf<Double?>(null)
-  private val prefs by lazy { getSharedPreferences("simpleswing", MODE_PRIVATE) }
+  private val prefs by lazy { getSharedPreferences(PREFS, MODE_PRIVATE) }
 
   /** Watch mode from the phone's Settings; auto = sense swings on the wrist. */
   private var mode: String

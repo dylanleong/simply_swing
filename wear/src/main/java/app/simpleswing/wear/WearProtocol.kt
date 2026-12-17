@@ -31,6 +31,7 @@ object WearProtocol {
   const val MODE_AUTO = "auto"
   const val MODE_TAP = "tap"
   const val MODE_OFF = "off"
+  val MODES = setOf(MODE_AUTO, MODE_TAP, MODE_OFF)
 }
 
 /** What the watch knows about the phone. Phone engine states plus watch-only ones. */

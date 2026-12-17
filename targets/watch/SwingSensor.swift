@@ -61,8 +61,14 @@ final class SwingSensor: NSObject, HKWorkoutSessionDelegate {
   /// Starts sensing if it isn't already: asks for HealthKit access the first time, then runs a golf
   /// workout (or, refused, foreground-only sensing).
   func start() {
+    let now = ProcessInfo.processInfo.systemUptime
     queue.async { [self] in
-      guard !running, !starting else { return }
+      if running {
+        // The golfer just opened the app: give the phone a fresh 2 min before the silence rule fires.
+        rules.heardFromPhone(at: now)
+        return
+      }
+      guard !starting else { return }
       guard motion.isDeviceMotionAvailable else {
         Self.log.warning("No device motion")
         return

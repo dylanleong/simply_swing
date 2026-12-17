@@ -15,12 +15,14 @@ import Foundation
  refractoryNs are ignored.
 
  Tempo: from the last few seconds of speeds it also finds the top of the backswing (the slowest
- moment in the topSearchNs before the peak: the wrist pauses as the club changes direction) and the
- takeaway (the last moment before the top that the wrist was still, under stillDps). Backswing is
- takeaway → top, downswing top → peak. Either is nil if it can't be found.
+ moment of this burst in the topSearchNs before the peak: the wrist pauses as the club changes
+ direction) and the takeaway (the last moment before the burst began that the wrist was still, under
+ stillDps). Both are bounded by the burst: the pause at the top can itself dip under stillDps, and a
+ short burst's search window can reach back into the still address. Backswing is takeaway → top,
+ downswing top → peak. Either is nil if it can't be found.
 
  Times are CMDeviceMotion timestamps (seconds since boot) in nanoseconds. Pure Swift (no Apple
- frameworks) so it's unit-tested on Linux. Not thread-safe: feed it from one queue.
+ frameworks) so it can be tested outside Xcode. Not thread-safe: feed it from one queue.
  */
 final class SwingDetector {
   /// A detected swing. backswingNs and downswingNs make the tempo (typically ~3 : 1).
@@ -113,7 +115,7 @@ final class SwingDetector {
       reportedThisBurst = true
       lastSwingNs = peakTimeNs
       let topNs = findTop()
-      let takeawayNs = topNs.flatMap(findTakeaway)
+      let takeawayNs = topNs == nil ? nil : findTakeaway()
       var backswingNs: Int64?
       if let topNs, let takeawayNs { backswingNs = topNs - takeawayNs }
       onSwing(
@@ -136,12 +138,13 @@ final class SwingDetector {
     }
   }
 
-  /// The slowest moment between the backswing and the downswing spike.
+  /// The slowest moment of this burst between the backswing and the downswing spike.
   private func findTop() -> Int64? {
     var best: Int64?
     var bestDps = Double.greatestFiniteMagnitude
+    let from = max(peakTimeNs - topSearchNs, burstStartNs)
     forEachSample { t, dps in
-      if t >= peakTimeNs - topSearchNs && t <= peakTimeNs - minDownswingNs && dps < bestDps {
+      if t >= from && t <= peakTimeNs - minDownswingNs && dps < bestDps {
         bestDps = dps
         best = t
       }
@@ -149,10 +152,10 @@ final class SwingDetector {
     return best
   }
 
-  /// The last still moment before topNs: when the club started back.
-  private func findTakeaway(_ topNs: Int64) -> Int64? {
+  /// The last still moment before this burst began: when the club started back.
+  private func findTakeaway() -> Int64? {
     var last: Int64?
-    forEachSample { t, dps in if t < topNs && dps < stillDps { last = t } }
+    forEachSample { t, dps in if t < burstStartNs && dps < stillDps { last = t } }
     return last
   }
 

@@ -53,7 +53,7 @@ class WearBridge(
   val oneWayMs: Long
     get() = synchronized(recentRttMs) { (recentRttMs.minOrNull() ?: DEFAULT_RTT_MS) / 2 }
 
-  /** The watch is reachable and reporting heartbeats from its swing sensor. */
+  /** The watch's swing sensor sent a heartbeat recently (sensing is running and in range). */
   val isSensing: Boolean
     get() = SystemClock.elapsedRealtime() - lastHeartbeatMs < SENSING_TIMEOUT_MS
 
@@ -93,7 +93,12 @@ class WearBridge(
         send(event.sourceNodeId, PATH_STATE, currentState().jsName)
         send(event.sourceNodeId, PATH_CONFIG, mode)
       }
-      PATH_TRIGGER -> if (mode == MODE_OFF || !onTrigger()) send(event.sourceNodeId, PATH_REJECTED, currentState().jsName)
+      PATH_TRIGGER -> {
+        // A press in standby wakes the camera (the engine returns false: nothing to save yet). That
+        // worked, so no "rejected": the armed state that follows tells the watch.
+        val wasStandby = currentState() == EngineState.STANDBY
+        if (mode == MODE_OFF || (!onTrigger() && !wasStandby)) send(event.sourceNodeId, PATH_REJECTED, currentState().jsName)
+      }
       PATH_HEARTBEAT -> lastHeartbeatMs = now
       PATH_PONG -> payload.toLongOrNull()?.let { sentNs ->
         val rtt = (SystemClock.elapsedRealtimeNanos() - sentNs) / 1_000_000
@@ -160,7 +165,6 @@ class WearBridge(
     const val PATH_HEARTBEAT = "/simpleswing/heartbeat"
 
     const val MODE_AUTO = "auto"
-    const val MODE_TAP = "tap"
     const val MODE_OFF = "off"
 
     private const val TICK_MS = 5_000L

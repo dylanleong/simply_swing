@@ -25,8 +25,7 @@ import WatchConnectivity
  capture `queue`, and the callbacks are made there too. iPad (no watch): `WCSession.isSupported()` is
  false and the bridge does nothing.
  */
-// VERIFY: never compiled against the iOS SDK. Type-checked on Linux against a stub written from memory
-// of WatchConnectivity's Swift signatures (delegate methods, sendMessage(_:replyHandler:errorHandler:)).
+// VERIFY: compiles against the iOS SDK (2026-12-07), but hasn't talked to a real watch yet.
 final class WatchBridge: NSObject, WCSessionDelegate {
   static let modeAuto = "auto"
   static let modeTap = "tap"
@@ -229,7 +228,10 @@ final class WatchBridge: NSObject, WCSessionDelegate {
       }
       sendStateAndConfig()
     case "trigger":
-      if mode == Self.modeOff || !onTrigger() {
+      // A press in standby wakes the camera (the engine returns false: nothing to save yet). That
+      // worked, so no "rejected": the armed state that follows tells the watch.
+      let wasStandby = currentState() == .standby
+      if mode == Self.modeOff || (!onTrigger() && !wasStandby) {
         send("rejected", ["state": currentState().rawValue])
       }
     case "heartbeat":

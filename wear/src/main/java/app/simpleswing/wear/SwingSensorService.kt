@@ -40,6 +40,7 @@ class SwingSensorService : Service(), SensorEventListener, MessageClient.OnMessa
   private var phoneIdleSinceMs = 0L
   /** Last message of any kind from the phone (it pings every few seconds while Capture runs). */
   @Volatile private var lastPhoneMs = SystemClock.elapsedRealtime()
+  private val startedMs = SystemClock.elapsedRealtime()
 
   private val detector = SwingDetector { swing ->
     val ageMs = (SystemClock.elapsedRealtimeNanos() - swing.peakTimeNs) / 1_000_000
@@ -70,6 +71,12 @@ class SwingSensorService : Service(), SensorEventListener, MessageClient.OnMessa
       val silentFor = SystemClock.elapsedRealtime() - lastPhoneMs
       if (silentFor > PHONE_IDLE_STOP_MS) {
         Log.i(TAG, "Nothing from the phone for ${silentFor / 1000} s; stopping")
+        stopSelf()
+        return
+      }
+      // Same 3 h cap as the Apple Watch: the wake lock times out then anyway.
+      if (SystemClock.elapsedRealtime() - startedMs > MAX_SESSION_MS) {
+        Log.i(TAG, "Session hit the ${MAX_SESSION_MS / 3_600_000} h cap; stopping")
         stopSelf()
         return
       }
@@ -128,7 +135,13 @@ class SwingSensorService : Service(), SensorEventListener, MessageClient.OnMessa
         } else {
           0L
         }
-      WearProtocol.PATH_CONFIG -> if (payload != WearProtocol.MODE_AUTO) stopSelf()
+      WearProtocol.PATH_CONFIG -> {
+        // The watch screen may be closed: keep the mode it will show when opened.
+        if (payload in WearProtocol.MODES) {
+          getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE).edit().putString(MainActivity.KEY_MODE, payload).apply()
+        }
+        if (payload != WearProtocol.MODE_AUTO) stopSelf()
+      }
       WearProtocol.PATH_PING -> messages.sendMessage(event.sourceNodeId, WearProtocol.PATH_PONG, event.data)
       // Mid-session the watch screen is usually off, so the open watch screen can't buzz "saved".
       WearProtocol.PATH_SAVED -> if (listener == null) {
@@ -177,7 +190,7 @@ class SwingSensorService : Service(), SensorEventListener, MessageClient.OnMessa
     private const val HEARTBEAT_MS = 5_000L
     /** Stop sensing once the phone has been off the Capture screen this long. */
     private const val PHONE_IDLE_STOP_MS = 2 * 60_000L
-    /** Hard cap on the wake lock, in case nothing else stops the session. */
+    /** Hard cap on the session (and its wake lock), in case nothing else stops it. */
     private const val MAX_SESSION_MS = 3 * 60 * 60_000L
 
     @Volatile var running = false

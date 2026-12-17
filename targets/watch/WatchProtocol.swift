@@ -23,7 +23,7 @@ import Foundation
  The phone also keeps the application context ["mode", "state"] current, for a watch app that starts
  while the phone is out of reach.
 
- Pure Swift (Foundation only) so it's unit-tested on Linux alongside SwingDetector.
+ Pure Swift (Foundation only), so it can be tested outside Xcode alongside SwingDetector.
  */
 enum WatchProtocol {
   static let typeKey = "t"
@@ -50,7 +50,6 @@ enum WatchProtocol {
   static let peakDpsKey = "peakDps"
   static let backswingMsKey = "backswingMs"
   static let downswingMsKey = "downswingMs"
-  static let pingNsKey = "ns"
 
   static let modeAuto = "auto"
   static let modeTap = "tap"
@@ -63,11 +62,6 @@ enum WatchProtocol {
 
   static func type(of message: [String: Any]) -> String? {
     message[typeKey] as? String
-  }
-
-  /// The sender's protocol version; 0 for an app before versioning (no "v").
-  static func version(of message: [String: Any]) -> Int {
-    max(0, message[versionKey] as? Int ?? 0)
   }
 
   /// A swing that peaked ageMs ago, all integers (the phone drops ageMs outside 0...60 000). Tempo
@@ -147,7 +141,8 @@ enum PhoneStatus: Equatable {
 /**
  When wrist sensing stops by itself, as in SwingSensorService: the phone has been off Capture
  ("idle") for 2 min, nothing at all has come from the phone for 2 min (app killed, out of range,
- never opened: it can't send "idle"), or the 3 h cap. Times are seconds on one monotonic clock.
+ never opened: it can't send "idle"), or the session has run 3 h. Opening the watch app restarts
+ the silence clock. Times are seconds on one monotonic clock.
  */
 struct SensingStopRules {
   static let heartbeatInterval: TimeInterval = 5

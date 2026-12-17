@@ -80,6 +80,20 @@ class SwingDetectorTest {
   }
 
   @Test
+  fun measuresTempoWhenTheWristStopsAtTheTop() {
+    // The wrist slows to a stop at the top and picks up again: under the still threshold for 50 ms
+    // (well inside the burst gap), slowest in the middle.
+    val backswing = List(80) { i -> 150 + 200 * sin(PI * i / 80) }
+    val pause = List(5) { 140.0 } + listOf(35.0, 30.0, 20.0, 30.0, 35.0)
+    val downswing = List(25) { i -> 200 + 1400 * (i + 1) / 25.0 }
+    val followThrough = List(60) { i -> 1600 * Math.pow(0.9, i + 1.0) + 100 }
+    val swing = detectSwings(still(1.0) + backswing + pause + downswing + followThrough + still(1.0)).single()
+    // Takeaway is the end of address (0.99 s), not the slowing just before the top (1.87 s); peak 2.14 s.
+    assertEquals(0.88, swing.backswingNs!! / 1e9, 0.02)
+    assertEquals(0.27, swing.downswingNs!! / 1e9, 0.02)
+  }
+
+  @Test
   fun leavesBackswingUnknownWithoutAStillAddress() {
     // Swinging straight out of a waggle: no still moment in the history before the top.
     val waggle = List(150) { i -> 150 + 60 * sin(2 * PI * i / 50) }

@@ -7,27 +7,14 @@ struct WristTempo: Equatable {
 }
 
 /**
- The watch's swing report. Wear OS sends the text "ageMs,peakDps[,backswingMs,downswingMs]"; the Apple
- Watch sends the same fields as a WatchConnectivity dictionary (`["t": "swing", "ageMs": …]`).
+ The Apple Watch's swing report, a WatchConnectivity dictionary (`["t": "swing", "ageMs": …]`) with
+ the same fields as the Wear OS text "ageMs,peakDps[,backswingMs,downswingMs]".
  `ageMs` is measured on the watch's own clock (now − peak), so no cross-device clock is needed.
  */
 struct WristSwingMessage: Equatable {
   let ageMs: Int
   let peakDps: Int
   let tempo: WristTempo?
-
-  /// The Wear OS text form (kept for parity with WristTempoTest.kt).
-  static func parse(_ payload: String) -> WristSwingMessage? {
-    let parts = payload.split(separator: ",", omittingEmptySubsequences: false).map(String.init)
-    func field(_ i: Int) -> String? { i < parts.count ? parts[i] : nil }
-    guard let ageMs = field(0).flatMap({ Int($0) }) else { return nil }
-    return make(
-      ageMs: ageMs,
-      peakDps: field(1).flatMap { Int($0) },
-      backswingMs: field(2).flatMap { Int($0) },
-      downswingMs: field(3).flatMap { Int($0) }
-    )
-  }
 
   /// The Apple Watch dictionary form: ageMs (required), peakDps, backswingMs?, downswingMs?.
   static func parse(_ message: [String: Any]) -> WristSwingMessage? {
@@ -50,7 +37,7 @@ struct WristSwingMessage: Equatable {
 
   /// A whole number from a property-list value. WatchConnectivity delivers numbers as NSNumber, which
   /// bridges to Int (Darwin); a fractional one is rounded. Out of range, not finite or not a number: nil.
-  // VERIFY: NSNumber from WatchConnectivity matches `as Int` / `as Double` on device (tested on Linux only).
+  // VERIFY: NSNumber from WatchConnectivity matches `as Int` / `as Double` on device (not yet checked on a device).
   static func integer(_ value: Any?) -> Int? {
     switch value {
     case let v as Int: return v
@@ -95,11 +82,5 @@ final class TempoLog {
       .filter { distance($0.peakUs) <= UInt64(max(0, withinUs)) }
       .min { distance($0.peakUs) < distance($1.peakUs) }?
       .tempo
-  }
-
-  func clear() {
-    lock.lock()
-    defer { lock.unlock() }
-    entries.removeAll()
   }
 }
