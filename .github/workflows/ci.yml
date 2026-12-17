@@ -32,6 +32,9 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: android-actions/setup-android@v3
+        with:
+          # The default also asks for the retired 'tools' package, which no longer resolves.
+          packages: platform-tools
       - run: npm ci
       - run: npx expo prebuild -p android --no-install
       - run: ./gradlew :swing-capture:testReleaseUnitTest
