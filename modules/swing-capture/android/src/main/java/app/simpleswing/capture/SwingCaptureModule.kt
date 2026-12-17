@@ -115,6 +115,10 @@ class SwingCaptureModule : Module() {
       engine.activityProvider = { appContext.currentActivity }
     }
 
+    OnActivityEntersForeground {
+      engine.resume()
+    }
+
     OnDestroy {
       engine.stop()
       engine.peers.stop()

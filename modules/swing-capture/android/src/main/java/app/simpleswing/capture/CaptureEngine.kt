@@ -235,6 +235,17 @@ class CaptureEngine private constructor(private val context: Context) {
     startInternal(cfg)
   }
 
+  /**
+   * The app is in front again. A camera that was refused or taken away while the app was covered
+   * (the system's "updating" screen right after an install, a call, another camera app) leaves the
+   * preview surface alive, so nothing else would reopen it.
+   */
+  fun resume() = cameraHandler.post {
+    if (config == null || camera != null || opening) return@post
+    Log.i(TAG, "Back in front with the camera closed: reopening")
+    maybeOpen()
+  }
+
   fun stop() = cameraHandler.post {
     stopPipeline()
     config = null
@@ -309,7 +320,26 @@ class CaptureEngine private constructor(private val context: Context) {
     }
   }
 
-  fun supportedFps(front: Boolean = false): List<Int> = CameraFormats.supportedFps(cameraManager, front)
+  fun supportedFps(front: Boolean = false): List<Int> =
+    CameraFormats.supportedFps(cameraManager, front).filter { it <= 60 || !highSpeedStalls }
+
+  /**
+   * High-speed sessions on some cameras configure fine and then never deliver a frame (OnePlus 13:
+   * the camera runs them as 10-bit whatever is asked for, and stalls). Remembered per system build,
+   * so the phone records at 60 fps from then on and an update gets another try.
+   */
+  private val prefs = context.getSharedPreferences("swing_capture", Context.MODE_PRIVATE)
+  @Volatile private var highSpeedStalls = prefs.getString(PREF_HIGH_SPEED_STALLED, null) == Build.FINGERPRINT
+
+  /** Camera thread: the high-speed session of [gen] has had time to produce its first frame. */
+  private fun checkHighSpeedStall(gen: Int) {
+    if (gen != generation || videoPtsOffsetUs != null || standby || format?.highSpeed != true) return
+    val cfg = config ?: return
+    Log.w(TAG, "High-speed session delivered no frames in $HIGH_SPEED_STALL_MS ms; falling back to 60 fps")
+    highSpeedStalls = true
+    prefs.edit().putString(PREF_HIGH_SPEED_STALLED, Build.FINGERPRINT).apply()
+    startInternal(cfg)
+  }
 
   // ---- Preview host hooks (main thread) ----
 
@@ -387,7 +417,8 @@ class CaptureEngine private constructor(private val context: Context) {
   private fun startInternal(config: CaptureConfig) {
     stopPipeline()
     try {
-      val (fmt, range) = CameraFormats.select(cameraManager, if (standby) STANDBY_FPS else config.fps, config.front)
+      val fps = if (standby) STANDBY_FPS else if (highSpeedStalls) minOf(config.fps, 60) else config.fps
+      val (fmt, range) = CameraFormats.select(cameraManager, fps, config.front)
       this.config = config
       format = fmt
       fpsRange = range
@@ -548,6 +579,7 @@ class CaptureEngine private constructor(private val context: Context) {
           synchronized(triggerLock) { setState(if (standby) EngineState.STANDBY else EngineState.ARMED) }
           mainHandler.post { activityProvider()?.let(volumeKeys::install) }
           startMotionSampling(gen)
+          if (fmt.highSpeed && !standby) cameraHandler.postDelayed({ checkHighSpeedStall(gen) }, HIGH_SPEED_STALL_MS)
         } catch (e: Exception) {
           fail(e)
         }
@@ -960,6 +992,9 @@ class CaptureEngine private constructor(private val context: Context) {
     /** How long a sound rejected for "no wrist swing" can still be claimed by a late wrist message. */
     private const val LATE_WRIST_MS = 2_500L
     private const val STANDBY_FPS = 30
+    /** A working high-speed session has its first encoded frame well inside this. */
+    private const val HIGH_SPEED_STALL_MS = 3_000L
+    private const val PREF_HIGH_SPEED_STALLED = "highSpeedStalledOn"
     /** Upright thumbnail of the preview for motion sensing: 72x128 portrait or 128x72 landscape. */
     private const val MOTION_SHORT = 72
     private const val MOTION_LONG = 128
