@@ -41,6 +41,11 @@ export type CaptureSettings = {
   lastCameraName: string | null;
   /** That camera phone's pairing code (6 digits), so reconnecting doesn't ask for it again. */
   lastCameraCode: string | null;
+  /**
+   * Main phone: the replay after a swing shows both angles side by side (off: the main clip only).
+   * Null until the user chooses: on for a tablet, off for a phone (see replaysBothAngles).
+   */
+  replayBothAngles: boolean | null;
   /** This phone's angle when it's used as the second camera. */
   cameraView: CameraView;
   /** The club in hand: every saved swing is tagged with it until it's changed. */
@@ -87,11 +92,16 @@ export const DEFAULT_SETTINGS: CaptureSettings = {
   secondCamera: false,
   lastCameraName: null,
   lastCameraCode: null,
+  replayBothAngles: null,
   // The main phone usually sits down the line, where the golfer box works best.
   cameraView: 'faceOn',
   club: null,
   savedSound: true,
 };
+
+/** Whether the replay shows both angles: the user's choice, else only where two fit (a tablet, an unfolded foldable). */
+export const replaysBothAngles = (s: Pick<CaptureSettings, 'replayBothAngles'>, largeScreen: boolean) =>
+  s.replayBothAngles ?? largeScreen;
 
 /** Smallest golfer box, as a fraction of the preview on each axis. */
 export const MIN_ROI_SIZE = 0.15;
@@ -166,6 +176,7 @@ export function parseSettings(json: string | null): CaptureSettings {
     secondCamera: bool(raw.secondCamera, d.secondCamera),
     lastCameraName: typeof raw.lastCameraName === 'string' ? raw.lastCameraName : d.lastCameraName,
     lastCameraCode: isPairingCode(raw.lastCameraCode) ? raw.lastCameraCode : d.lastCameraCode,
+    replayBothAngles: typeof raw.replayBothAngles === 'boolean' ? raw.replayBothAngles : d.replayBothAngles,
     cameraView: oneOf(CAMERA_VIEW_OPTIONS, raw.cameraView, d.cameraView),
     club: oneOf<Club | null>(CLUBS, raw.club, d.club),
     savedSound: bool(raw.savedSound, d.savedSound),

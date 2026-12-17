@@ -2,8 +2,8 @@ import { useEvent } from 'expo';
 import { Image } from 'expo-image';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { router, useFocusEffect, useIsFocused } from 'expo-router';
-import { useVideoPlayer, VideoView } from 'expo-video';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useVideoPlayer, VideoView, type VideoPlayer } from 'expo-video';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { AppState, Pressable, StyleSheet, View, type LayoutRectangle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -27,6 +27,7 @@ import {
   clampRoi,
   FULL_BOUNDS,
   POST_ROLL_SEC,
+  replaysBothAngles,
   SENSITIVITY_VALUE,
   type CaptureSettings,
   type RoiBounds,
@@ -36,13 +37,13 @@ import { CLIP_BUFFER_OPTIONS } from '@/lib/clip-playback';
 import { friendlyEngineError, friendlyEngineFailure } from '@/lib/engine-errors';
 import { idlePhase, shouldDim, type IdlePhase } from '@/lib/idle';
 import { previewAspect } from '@/lib/layout';
-import { formatSync } from '@/lib/multicam';
+import { angleLabels, angleLink, formatSync, linkDriftSec, linkedTimeSec, type Link } from '@/lib/multicam';
 import { frameRateHint, loopSeekSec, replayStartMs } from '@/lib/replay-start';
 import { dimScreen, restoreScreen } from '@/lib/screen-dimmer';
-import type { ShotResult } from '@/lib/swing-notes';
+import { fitRect, type ShotResult } from '@/lib/swing-notes';
 import { SAVE_FAILED } from '@/lib/storage-alert';
-import { formatTempoRatio, parseTempo, type Tempo } from '@/lib/swing-library';
-import { latestSwing as findLatestSwing, pruneOldSwingsOnce, updateSwingNotes } from '@/lib/swing-store';
+import { clipAspect, formatTempoRatio, parseTempo, type Angle, type Tempo } from '@/lib/swing-library';
+import { getSwing, latestSwing as findLatestSwing, pruneOldSwingsOnce, updateSwingNotes } from '@/lib/swing-store';
 import SwingCapture, {
   SwingCaptureView,
   type ActiveFormat,
@@ -93,6 +94,8 @@ const REPLAY_RATE = 0.25;
 const REPLAY_SAFETY_CLOSE_MS = 120_000;
 /** How often the replay checks it hasn't looped back before its start point. */
 const REPLAY_TICK_SEC = 0.25;
+/** How often the second angle is checked against the main clip while the replay plays. */
+const REPLAY_SYNC_MS = 200;
 /** The hint covers the top of the frame; once recording, get out of the way. */
 const HINT_VISIBLE_MS = 6_000;
 /** The frame-rate fallback line shows this long, once per launch per rate. */
@@ -178,6 +181,8 @@ function Recorder() {
   const settingsRef = useRef(settings);
   const [error, setError] = useState<string | null>(null);
   const [clip, setClip] = useState<ClipReadyEvent | null>(null);
+  /** The second camera's clip of a swing, which lands a few seconds after the main one. */
+  const [arrivedAngle, setArrivedAngle] = useState<{ id: string; angle: Angle } | null>(null);
   const [lastSwing, setLastSwing] = useState(latestSwing);
   const [sessionCount, setSessionCount] = useState(0);
   const [lastSound, setLastSound] = useState<SoundEvent | null>(null);
@@ -203,11 +208,20 @@ function Recorder() {
   const state = stateEvent?.state ?? 'idle';
   const format = stateEvent?.format;
 
-  const player = useVideoPlayer(null, (p) => {
+  const setUpReplayPlayer = (p: VideoPlayer) => {
     p.bufferOptions = CLIP_BUFFER_OPTIONS;
     p.loop = true;
     p.muted = true;
-  });
+  };
+  const player = useVideoPlayer(null, setUpReplayPlayer);
+  /** The second angle, beside the main clip once it has arrived. */
+  const playerB = useVideoPlayer(null, setUpReplayPlayer);
+  // Only the angle of the swing being replayed (an older swing's can arrive late), and only if Settings wants both.
+  const replayAngle =
+    clip && replaysBothAngles(settings, isLarge) && arrivedAngle?.id === clip.id ? arrivedAngle.angle : null;
+  const replayLink = useMemo(() => (clip && replayAngle ? angleLink(clip, replayAngle) : null), [clip, replayAngle]);
+  /** For the main player's loop listener, which is set up before the angle arrives. */
+  const replayLinkRef = useRef<Link | null>(null);
 
   const updateSettings = (patch: Partial<CaptureSettings>) => {
     // Merge onto what's stored: the second-camera link saves its own fields in the background.
@@ -281,6 +295,12 @@ function Recorder() {
         const club = settingsRef.current.club;
         if (club && !updateSwingNotes(c.id, { club })) setError(SAVE_FAILED);
         if (focusedRef.current) setClip(c);
+      }),
+      // Two cameras: the replay becomes both angles side by side when the second one lands.
+      SwingCapture.addListener('onAngleReady', (e) => {
+        if (!focusedRef.current) return;
+        const angle = getSwing(e.id)?.angle;
+        if (angle) setArrivedAngle({ id: e.id, angle });
       }),
       SwingCapture.addListener('onSound', setLastSound),
       SwingCapture.addListener('onMotion', (m) => {
@@ -393,7 +413,11 @@ function Recorder() {
     let cancelled = false;
     const sub = player.addListener('timeUpdate', (e) => {
       const back = loopSeekSec(e.currentTime, startSec);
-      if (back != null) player.currentTime = back;
+      if (back == null) return;
+      player.currentTime = back;
+      // Take the second angle along now rather than at its next sync check.
+      const link = replayLinkRef.current;
+      if (link) playerB.currentTime = linkedTimeSec(back, link);
     });
     player
       .replaceAsync(clip.uri)
@@ -409,7 +433,38 @@ function Recorder() {
       cancelled = true;
       sub.remove();
     };
-  }, [clip, player]);
+  }, [clip, player, playerB]);
+
+  // The second angle joins the replay where the main clip is, and is kept within a frame of it
+  // (two native players drift apart, and loop at slightly different moments).
+  useEffect(() => {
+    replayLinkRef.current = replayLink;
+    if (!replayAngle || !replayLink) {
+      playerB.pause();
+      return;
+    }
+    let cancelled = false;
+    let timer: ReturnType<typeof setInterval> | null = null;
+    playerB
+      .replaceAsync(replayAngle.uri)
+      .then(() => {
+        if (cancelled) return;
+        playerB.playbackRate = REPLAY_RATE;
+        playerB.currentTime = linkedTimeSec(player.currentTime, replayLink);
+        playerB.play();
+        timer = setInterval(() => {
+          const fix = linkDriftSec(player.currentTime, playerB.currentTime, replayLink);
+          if (fix !== 0) playerB.currentTime = Math.max(0, playerB.currentTime + fix);
+          if (player.playing && !playerB.playing) playerB.play();
+        }, REPLAY_SYNC_MS);
+      })
+      // An angle that won't play: carry on with the main clip alone.
+      .catch(() => setArrivedAngle(null));
+    return () => {
+      cancelled = true;
+      if (timer) clearInterval(timer);
+    };
+  }, [replayAngle, replayLink, player, playerB]);
 
   const onSave = () => {
     if (state === 'standby') {
@@ -436,6 +491,7 @@ function Recorder() {
   };
 
   const replayTempo = clip ? parseTempo(clip.backswingMs, clip.downswingMs) : null;
+  const [replayLabelA, replayLabelB] = replayAngle ? angleLabels(replayAngle) : [undefined, undefined];
 
   /** Tags the replayed swing with what the ball did, then goes back to the camera. */
   const tagReplay = (result: ShotResult | null) => {
@@ -499,8 +555,9 @@ function Recorder() {
       )}
 
       {clip && (
-        <View style={previewArea}>
-          <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls={false} />
+        <View style={[previewArea, styles.replay]}>
+          <ReplayPane player={player} aspect={clipAspect(clip)} label={replayLabelA} />
+          {replayAngle && <ReplayPane player={playerB} aspect={clipAspect(replayAngle)} label={replayLabelB} />}
           {/* On top, not around: the native video view swallows touches on Android. */}
           <Pressable
             accessibilityRole="button"
@@ -539,7 +596,13 @@ function Recorder() {
             style={styles.pill}>
             <View style={[styles.dot, { backgroundColor: statusColor }]} />
             <ThemedText style={styles.pillText}>{clip ? 'Replay · ¼ speed' : statusLabel}</ThemedText>
-            {watch.sensing && !clip && <ThemedText style={[styles.watchBadge, { color: theme.accent }]}>⌚</ThemedText>}
+            {/* The watch is sensing swings: an icon and the word, readable from the tee. */}
+            {watch.sensing && !clip && (
+              <View style={styles.watchBadge}>
+                <Icon name="mci:watch" size={20} color={theme.accent} />
+                <ThemedText style={[styles.pillText, { color: theme.accent }]}>Watch</ThemedText>
+              </View>
+            )}
           </Pressable>
           <View style={styles.flex} />
           <View style={styles.topButtons} pointerEvents="box-none">
@@ -741,8 +804,41 @@ const SCRIM = 'rgba(0,0,0,0.55)';
 /** Neutral chip colour for the session count over the camera. */
 const COUNT_CHIP = '#4A4E55';
 
+/** One clip of the replay: the main clip alone, or one of two angles side by side with a label on its picture. */
+function ReplayPane({ player, aspect, label }: { player: VideoPlayer; aspect: number; label?: string }) {
+  // The label sits on the picture's corner, not in the letterbox bars around it.
+  const [corner, setCorner] = useState({ x: 0, y: 0 });
+  return (
+    <View
+      style={styles.replayPane}
+      onLayout={(e) => {
+        const r = fitRect(e.nativeEvent.layout.width, e.nativeEvent.layout.height, aspect);
+        setCorner({ x: r.x, y: r.y });
+      }}>
+      <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls={false} />
+      {label ? (
+        <View style={[styles.replayLabel, { top: corner.y + Spacing.two, left: corner.x + Spacing.two }]}>
+          <ThemedText style={styles.replayLabelText} maxFontSizeMultiplier={1.3}>
+            {label}
+          </ThemedText>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   black: { flex: 1, backgroundColor: '#000' },
+  replay: { flexDirection: 'row', backgroundColor: '#000' },
+  replayPane: { flex: 1, overflow: 'hidden' },
+  replayLabel: {
+    position: 'absolute',
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    paddingHorizontal: Spacing.two,
+    paddingVertical: Spacing.one,
+    borderRadius: Spacing.two,
+  },
+  replayLabelText: { color: '#fff', fontSize: 12, lineHeight: 16, fontWeight: '700' },
   besideColumn: { right: SIDE_COLUMN },
   top: { position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: Spacing.three, gap: Spacing.one },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: Spacing.two },
@@ -757,7 +853,7 @@ const styles = StyleSheet.create({
   },
   dot: { width: 10, height: 10, borderRadius: 5 },
   pillText: { color: '#fff', fontWeight: '600', fontSize: 15, lineHeight: 20 },
-  watchBadge: { fontSize: 14, lineHeight: 20 },
+  watchBadge: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one, marginLeft: Spacing.one },
   flex: { flex: 1 },
   topButtons: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   roundButton: {

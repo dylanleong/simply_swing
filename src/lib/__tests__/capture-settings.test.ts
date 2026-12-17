@@ -5,6 +5,7 @@ import {
   MIN_ROI_SIZE,
   pairingCodeDigits,
   parseSettings,
+  replaysBothAngles,
 } from '../capture-settings';
 
 describe('parseSettings', () => {
@@ -33,6 +34,7 @@ describe('parseSettings', () => {
       secondCamera: true,
       lastCameraName: 'Pixel 8',
       lastCameraCode: '048291',
+      replayBothAngles: false,
       cameraView: 'dtl',
       club: '7i',
       savedSound: false,
@@ -51,6 +53,7 @@ describe('parseSettings', () => {
         sensitivity: 'max',
         lastCameraName: 7,
         lastCameraCode: '12345',
+        replayBothAngles: 'yes',
         cameraView: 'overhead',
         savedSound: 'loud',
       })
@@ -65,6 +68,14 @@ describe('parseSettings', () => {
     expect(s.cameraView).toBe(DEFAULT_SETTINGS.cameraView);
     expect(s.lastCameraCode).toBeNull();
     expect(s.savedSound).toBe(true);
+    expect(s.replayBothAngles).toBeNull();
+  });
+
+  it('replays both angles on a tablet and the main clip on a phone, unless the user chose', () => {
+    expect(replaysBothAngles(DEFAULT_SETTINGS, true)).toBe(true);
+    expect(replaysBothAngles(DEFAULT_SETTINGS, false)).toBe(false);
+    expect(replaysBothAngles({ replayBothAngles: true }, false)).toBe(true);
+    expect(replaysBothAngles({ replayBothAngles: false }, true)).toBe(false);
   });
 
   it('chimes on save by default', () => {

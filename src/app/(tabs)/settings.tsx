@@ -18,6 +18,7 @@ import {
   PRE_ROLL_OPTIONS,
   type CaptureSettings,
   type Sensitivity,
+  replaysBothAngles,
 } from '@/lib/capture-settings';
 import { loadCaptureSettings, saveCaptureSettings } from '@/lib/capture-settings-store';
 import { PHOTOS } from '@/lib/photos-name';
@@ -36,7 +37,7 @@ const SENSITIVITY_HELP: Record<Sensitivity, string> = {
 
 export default function SettingsScreen() {
   const theme = useTheme();
-  const { contentWidth } = useLayout();
+  const { contentWidth, isLarge } = useLayout();
   const [settings, setSettings] = useState<CaptureSettings>(loadCaptureSettings);
   const [supportedFps, setSupportedFps] = useState<number[] | null>(null);
   const [storage, setStorage] = useState({ count: 0, bytes: 0 });
@@ -267,6 +268,15 @@ export default function SettingsScreen() {
                     ]}>
                     <ThemedText>Use this phone as the camera</ThemedText>
                   </Pressable>
+                </Setting>
+                <Setting
+                  label="Replay both angles"
+                  inline
+                  help="After a swing, the replay shows both angles side by side once the second one arrives. Off, it replays this device's clip only, which suits a phone's screen; both are still saved.">
+                  <Switch
+                    value={replaysBothAngles(settings, isLarge)}
+                    onValueChange={(replayBothAngles) => update({ replayBothAngles })}
+                  />
                 </Setting>
               </View>
             )}
