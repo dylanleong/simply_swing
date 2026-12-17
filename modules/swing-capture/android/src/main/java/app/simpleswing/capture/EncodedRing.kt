@@ -27,9 +27,6 @@ class EncodedRing(private var windowUs: Long) {
   @Synchronized
   fun clear() = samples.clear()
 
-  @Synchronized
-  fun oldestPtsUs(): Long? = samples.firstOrNull()?.ptsUs
-
   /**
    * Samples covering [fromUs, toUs], starting at the last keyframe at or before [fromUs] (or the
    * oldest keyframe if the buffer doesn't reach back that far).

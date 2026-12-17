@@ -94,4 +94,4 @@ object CameraFormats {
   }
 }
 
-class CaptureException(val code: String, message: String, cause: Throwable? = null) : Exception(message, cause)
+class CaptureException(val code: String, message: String) : Exception(message)

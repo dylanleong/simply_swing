@@ -49,7 +49,8 @@ enum class PeerRole(val jsName: String) { SOLO("solo"), MAIN("main"), CAMERA("ca
  *
  * Threads: role, discovery and timers run on [handler]; each connection has a blocking reader thread;
  * all writes go through the single [sender] executor so frames never interleave and slow socket writes
- * never block the camera or trigger paths.
+ * never block the camera or trigger paths. The one exception is [Connection.sendAndHangUp], which
+ * writes on the reader thread; it only runs before pairing, when nothing else writes to that socket.
  */
 class PeerLink(private val context: Context, private val clipsDir: () -> File, private val host: Host) {
   interface Host {
@@ -177,7 +178,8 @@ class PeerLink(private val context: Context, private val clipsDir: () -> File, p
     target = address
     targetCode = code.filter(Char::isDigit)
     reportConnectFailure = true
-    connection?.close("switching camera")
+    // Forget it now: its close is reported by a later post, and connectTo would wait for that (and a tick).
+    connection?.also { connection = null }?.close("switching camera")
     connectTo(address)
   }
 
@@ -524,6 +526,15 @@ class PeerLink(private val context: Context, private val clipsDir: () -> File, p
           host.onError("E_PEER_CLIP", "The second camera's clip didn't arrive in full.")
           return
         }
+        try {
+          ClipWriter.ensureSpace(clipsDir())
+        } catch (e: CaptureException) {
+          // Refuse it up front rather than fill the disk and lose it part way.
+          expectedClips.remove(m.id)
+          triggerSyncMs.remove(m.id)
+          host.onError(e.code, e.message ?: "Phone storage is full.")
+          return
+        }
         c.incoming = Incoming(m)
       }
       is PeerMessage.Data -> {
@@ -692,7 +703,11 @@ class PeerLink(private val context: Context, private val clipsDir: () -> File, p
       } catch (e: Exception) {
         close("read failed: ${e.message}")
       } finally {
-        incoming?.abort()
+        // The link went mid-transfer: that angle is lost, so say so (as for a short or refused clip).
+        incoming?.let { clip ->
+          incoming = null
+          dropIncoming(clip)
+        }
       }
     }
 

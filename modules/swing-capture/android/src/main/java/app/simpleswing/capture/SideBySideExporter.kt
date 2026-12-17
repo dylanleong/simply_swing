@@ -216,24 +216,35 @@ object SideBySideExporter {
       private set
 
     init {
-      val track = videoTrack(extractor, file)
-      val format = extractor.getTrackFormat(track)
-      extractor.selectTrack(track)
-      rotation = if (format.containsKey(MediaFormat.KEY_ROTATION)) format.getInteger(MediaFormat.KEY_ROTATION) else 0
-      val (w, h) = uprightSize(format)
-      displayWidth = w
-      displayHeight = h
-      // Rotation is applied when drawing, so the texture always holds the frame as stored.
-      format.setInteger(MediaFormat.KEY_ROTATION, 0)
-      texture.setOnFrameAvailableListener({
-        synchronized(frameLock) {
-          frameAvailable = true
-          frameLock.notifyAll()
-        }
-      }, callbacks)
-      decoder = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
-      decoder.configure(format, surface, null, 0)
-      decoder.start()
+      var created: MediaCodec? = null
+      try {
+        val track = videoTrack(extractor, file)
+        val format = extractor.getTrackFormat(track)
+        extractor.selectTrack(track)
+        rotation = if (format.containsKey(MediaFormat.KEY_ROTATION)) format.getInteger(MediaFormat.KEY_ROTATION) else 0
+        val (w, h) = uprightSize(format)
+        displayWidth = w
+        displayHeight = h
+        // Rotation is applied when drawing, so the texture always holds the frame as stored.
+        format.setInteger(MediaFormat.KEY_ROTATION, 0)
+        texture.setOnFrameAvailableListener({
+          synchronized(frameLock) {
+            frameAvailable = true
+            frameLock.notifyAll()
+          }
+        }, callbacks)
+        created = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
+        created.configure(format, surface, null, 0)
+        created.start()
+        decoder = created
+      } catch (e: Throwable) {
+        // A clip without video or a decoder that refuses it: the caller never gets this object to release.
+        runCatching { created?.release() }
+        surface.release()
+        texture.release()
+        extractor.release()
+        throw e
+      }
     }
 
     /** Shows the next frame; false at the end of the clip. */

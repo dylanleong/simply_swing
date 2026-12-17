@@ -23,7 +23,8 @@ data class WrittenClip(
 )
 
 /**
- * Muxes ring-buffer snapshots into an MP4 and grabs a thumbnail. Runs on the export thread.
+ * Muxes ring-buffer snapshots into an MP4 and grabs a thumbnail (on the export thread); [retime] runs
+ * on the module's async queue.
  *
  * Every file is written as `<name>.part` and renamed once complete, so a full disk or a killed app
  * never leaves a half-written clip (or a broken export that later calls would serve from cache).

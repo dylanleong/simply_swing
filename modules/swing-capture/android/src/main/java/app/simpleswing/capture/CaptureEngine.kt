@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.hardware.camera2.CameraAccessException
 import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraConstrainedHighSpeedCaptureSession
@@ -110,7 +111,8 @@ class CaptureEngine private constructor(private val context: Context) {
   )
   @Volatile private var lastTouchUs = Long.MIN_VALUE / 2
 
-  // Motion gate: ~15 fps luma thumbnails of the preview, owned by the motion thread.
+  // Motion gate: ~15 fps luma thumbnails of the preview from the motion thread; also read by the audio
+  // thread (impact verdicts) and set by the camera thread (the box). MotionGate synchronises itself.
   private val motionHandler = Handler(HandlerThread("SwingMotion").apply { start() }.looper)
   private val motionGate = MotionGate(MotionGate.NormalizedRoi(0.25, 0.1, 0.5, 0.85))
   /** Thumbnails the shape of the preview as shown: portrait on a phone, landscape on a tablet on its side. */
@@ -431,6 +433,13 @@ class CaptureEngine private constructor(private val context: Context) {
       }
       wear.setMode(config.watchMode)
       wear.setActive(peers.role != PeerRole.CAMERA)
+      if (clock.realtime != fmt.realtimeClock) {
+        // Another camera on the other clock (boot time vs monotonic, hours apart after a sleep): times
+        // kept from the old one would read as far in the future and hold the cooldown shut for good.
+        lastTriggerUs = Long.MIN_VALUE / 2
+        lastTouchUs = Long.MIN_VALUE / 2
+        lastMotionReportUs = 0L
+      }
       clock = CaptureClock(fmt.realtimeClock)
       val windowUs = ClipWindows.ringWindowUs(config)
       motionGate.setRoi(config.roi)
@@ -500,7 +509,9 @@ class CaptureEngine private constructor(private val context: Context) {
       sessionHost = previewHost
       cameraManager.openCamera(fmt.cameraId, deviceCallback(gen, surface), cameraHandler)
     } catch (e: Exception) {
-      fail(e)
+      val inUse = e is CameraAccessException &&
+        (e.reason == CameraAccessException.CAMERA_IN_USE || e.reason == CameraAccessException.MAX_CAMERAS_IN_USE)
+      fail(if (inUse) CaptureException("E_CAMERA_BUSY", CAMERA_BUSY_MESSAGE) else e)
     }
   }
 
@@ -529,12 +540,15 @@ class CaptureEngine private constructor(private val context: Context) {
       device.close()
       if (gen != generation) return
       stopPipeline()
-      listener?.onError("E_CAMERA_BUSY", "Another app is using the camera. Come back to SimpleSwing to continue.")
+      listener?.onError("E_CAMERA_BUSY", CAMERA_BUSY_MESSAGE)
     }
 
     override fun onError(device: CameraDevice, error: Int) {
       device.close()
-      if (gen == generation) fail(CaptureException("E_CAMERA", "Camera error $error"))
+      if (gen != generation) return
+      // Still held by a call or another camera app (coming back to SimpleSwing before it let go).
+      val inUse = error == CameraDevice.StateCallback.ERROR_CAMERA_IN_USE || error == CameraDevice.StateCallback.ERROR_MAX_CAMERAS_IN_USE
+      fail(if (inUse) CaptureException("E_CAMERA_BUSY", CAMERA_BUSY_MESSAGE) else CaptureException("E_CAMERA", "Camera error $error"))
     }
   }
 
@@ -693,7 +707,8 @@ class CaptureEngine private constructor(private val context: Context) {
       pending = null
       if (p != null && !p.claimed) {
         p.claimed = true
-        takeFrames(p)
+        // Nothing recorded yet for a swing the main phone asked for: tell it now, not after its 60 s wait.
+        takeFrames(p).also { if (it == null && p.forPeer) peers.rejectClip(p.id, "stopped") }
       } else {
         null
       }
@@ -992,6 +1007,7 @@ class CaptureEngine private constructor(private val context: Context) {
     /** How long a sound rejected for "no wrist swing" can still be claimed by a late wrist message. */
     private const val LATE_WRIST_MS = 2_500L
     private const val STANDBY_FPS = 30
+    private const val CAMERA_BUSY_MESSAGE = "Another app is using the camera. Come back to SimpleSwing to continue."
     /** A working high-speed session has its first encoded frame well inside this. */
     private const val HIGH_SPEED_STALL_MS = 3_000L
     private const val PREF_HIGH_SPEED_STALLED = "highSpeedStalledOn"

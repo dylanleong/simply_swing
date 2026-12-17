@@ -8,7 +8,7 @@ import kotlin.math.abs
  * The time base of the camera's sensor timestamps. Video PTS, audio PTS and trigger times are all
  * expressed in it so the clip window, impact time and A/V sync line up.
  */
-class CaptureClock(private val realtime: Boolean) {
+class CaptureClock(val realtime: Boolean) {
   fun nowNs(): Long = if (realtime) SystemClock.elapsedRealtimeNanos() else System.nanoTime()
 
   fun nowUs(): Long = nowNs() / 1000

@@ -10,8 +10,9 @@ import android.util.Size
 import android.view.Surface
 
 /**
- * Hardware H.264 encoder fed directly by the camera through an input Surface. Frames keep the
- * camera sensor timestamp as their PTS. Short keyframe intervals keep clip starts precise.
+ * Hardware H.264 encoder fed directly by the camera through an input Surface. Frames carry the
+ * encoder's timestamp as their PTS, which some phones stamp on another clock than the camera
+ * declares (see [VideoClockOffset]). Short keyframe intervals keep clip starts precise.
  */
 class VideoEncoder(
   size: Size,
@@ -47,24 +48,30 @@ class VideoEncoder(
   }
 
   val inputSurface: Surface
-  val bitrate: Int
+  private val bitrate: Int
 
   init {
-    val caps = codec.codecInfo.getCapabilitiesForType(MIME).videoCapabilities
-    bitrate = caps.bitrateRange.clamp(
-      (size.width.toLong() * size.height * fps * BITS_PER_PIXEL).toLong().coerceAtMost(MAX_BITRATE.toLong()).toInt()
-    )
-    codec.setCallback(callback, handler)
     try {
-      codec.configure(format(size, fps, withOperatingRate = true), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-    } catch (e: Exception) {
-      Log.w(TAG, "Encoder rejected operating rate, retrying without it", e)
-      codec.reset()
+      val caps = codec.codecInfo.getCapabilitiesForType(MIME).videoCapabilities
+      bitrate = caps.bitrateRange.clamp(
+        (size.width.toLong() * size.height * fps * BITS_PER_PIXEL).toLong().coerceAtMost(MAX_BITRATE.toLong()).toInt()
+      )
       codec.setCallback(callback, handler)
-      codec.configure(format(size, fps, withOperatingRate = false), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+      try {
+        codec.configure(format(size, fps, withOperatingRate = true), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+      } catch (e: Exception) {
+        Log.w(TAG, "Encoder rejected operating rate, retrying without it", e)
+        codec.reset()
+        codec.setCallback(callback, handler)
+        codec.configure(format(size, fps, withOperatingRate = false), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+      }
+      inputSurface = codec.createInputSurface()
+      codec.start()
+    } catch (e: Throwable) {
+      // A codec that won't take this format is a hardware encoder held until GC: give it back now.
+      codec.release()
+      throw e
     }
-    inputSurface = codec.createInputSurface()
-    codec.start()
   }
 
   private fun format(size: Size, fps: Int, withOperatingRate: Boolean) =

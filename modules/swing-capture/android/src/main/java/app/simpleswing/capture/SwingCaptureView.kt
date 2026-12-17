@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.hardware.display.DisplayManager
 import android.os.Handler
 import android.util.Size
 import android.view.PixelCopy
@@ -34,6 +35,19 @@ class SwingCaptureView(context: Context, appContext: AppContext) :
   /** Degrees the display is turned counter-clockwise from the device's natural orientation (any thread). */
   @Volatile private var displayRotation = 0
 
+  /**
+   * A half turn (landscape-left to landscape-right on an unlocked tablet) changes neither the
+   * configuration nor the layout, so only the display itself says so; without this, clips saved after
+   * it would be stamped upside down.
+   */
+  private val displayListener = object : DisplayManager.DisplayListener {
+    override fun onDisplayChanged(displayId: Int) {
+      if (displayId == display?.displayId && readDisplayRotation()) requestLayout()
+    }
+    override fun onDisplayAdded(displayId: Int) {}
+    override fun onDisplayRemoved(displayId: Int) {}
+  }
+
   init {
     setBackgroundColor(Color.BLACK)
     addView(surfaceView)
@@ -43,10 +57,12 @@ class SwingCaptureView(context: Context, appContext: AppContext) :
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
     readDisplayRotation()
+    displayManager().registerDisplayListener(displayListener, handler)
     engine.attachPreview(this)
   }
 
   override fun onDetachedFromWindow() {
+    displayManager().unregisterDisplayListener(displayListener)
     engine.detachPreview(this)
     super.onDetachedFromWindow()
   }
@@ -115,6 +131,8 @@ class SwingCaptureView(context: Context, appContext: AppContext) :
     )
     surfaceView.layout(x, y, x + childW, y + childH)
   }
+
+  private fun displayManager() = context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
 
   /** Main thread. True if the rotation changed. */
   private fun readDisplayRotation(): Boolean {
