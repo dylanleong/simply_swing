@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SimpleSwing test checklist</title>
+<style>
+  :root {
+    --bg: #f6f7f5; --card: #fff; --text: #1a1d1a; --muted: #667066; --line: #dfe3dd;
+    --accent: #1f8a4c; --accent-soft: #e4f3ea; --warn: #b3541e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #121512; --card: #1b1f1b; --text: #e9ece8; --muted: #98a298; --line: #2e342e; --accent: #4cc27e; --accent-soft: #1d3326; --warn: #e89a66; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 28px 20px 80px; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 18px; }
+  .meta { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+  .meta label { font-size: 12px; color: var(--muted); display: block; }
+  .meta input { width: 100%; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--text); font: inherit; padding: 4px 0; }
+  .bar { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 10px 0; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); margin-bottom: 18px; }
+  .progress { flex: 1; height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; }
+  .progress i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+  .count { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+  button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px 12px; margin-bottom: 16px; break-inside: avoid-page; }
+  h2 { font-size: 17px; margin: 0; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  h2 small { font-weight: 500; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  h2 small.done { color: var(--accent); }
+  .need { color: var(--warn); font-size: 13px; margin: 2px 0 0; }
+  ul { list-style: none; margin: 8px 0 0; padding: 0; }
+  li { border-top: 1px solid var(--line); break-inside: avoid; }
+  li label { display: flex; gap: 10px; padding: 7px 0; cursor: pointer; align-items: flex-start; }
+  li input { appearance: none; -webkit-appearance: none; flex: none; width: 18px; height: 18px; margin: 2px 0 0; border: 1.5px solid var(--muted); border-radius: 4px; background: transparent; cursor: pointer; }
+  li input:checked { background: var(--accent); border-color: var(--accent); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+  li input:checked + span { color: var(--muted); text-decoration: line-through; }
+  .notes { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
+  .notes b { font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+  .notes div { min-height: 34px; outline: none; white-space: pre-wrap; padding: 2px 0; }
+  .notes div:empty::before { content: "Problems found, things to fix…"; color: var(--muted); opacity: .7; }
+  footer { color: var(--muted); font-size: 13px; margin-top: 20px; }
+
+  @media print {
+    @page { size: A4; margin: 14mm 13mm; }
+    :root { --bg: #fff; --card: #fff; --text: #000; --muted: #444; --line: #bbb; --accent: #000; --warn: #000; }
+    body { font-size: 10.5pt; line-height: 1.3; }
+    main { max-width: none; padding: 0; }
+    .bar, .noprint { display: none !important; }
+    section { border: 0; border-radius: 0; padding: 0; margin-bottom: 14pt; break-inside: auto; }
+    h2 { border-bottom: 1.5pt solid #000; padding-bottom: 2pt; break-after: avoid; }
+    li label { padding: 3.5pt 0; }
+    li input { width: 11pt; height: 11pt; border: 1pt solid #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    li input:checked + span { color: #000; text-decoration: none; }
+    .notes div { min-height: 30pt; }
+    .notes div:empty::before { content: ""; }
+    .meta input { border-bottom: 1pt solid #000; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>SimpleSwing test checklist</h1>
+  <p class="sub">Every feature in the app today, written as something you can try and tick off. Ticks and notes are saved in this browser on this Mac.</p>
+
+  <div class="meta">
+    <div><label for="m-device">Device</label><input id="m-device" data-meta="device" placeholder="e.g. iPhone 15, iOS 18"></div>
+    <div><label for="m-build">Build / version</label><input id="m-build" data-meta="build"></div>
+    <div><label for="m-date">Date</label><input id="m-date" data-meta="date"></div>
+  </div>
+
+  <div class="bar">
+    <span class="count" id="count">0 / 0</span>
+    <div class="progress"><i id="fill"></i></div>
+    <button id="print">Print</button>
+    <button id="reset">Reset all</button>
+  </div>
+
+  <div id="list"></div>
+
+  <footer>
+    <p><b>Not in this list because it isn't built yet:</b> the Pro paywall, purchase and Restore Purchases, and the free-tier limit of 3 auto-saves per session (see <code>docs/ROADMAP.md</code>, section 1). Today everyone gets everything.</p>
+    <p class="noprint">To test a second device, fill in the device line, print or save as PDF, then press Reset all and start again.</p>
+  </footer>
+</main>
+
+<script>
+const SECTIONS = [
+  { title: 'First launch and permissions', items: [
+    'A fresh install opens on the Capture tab and asks for the camera and microphone',
+    '"Allow access" grants both and the live preview starts',
+    'After refusing permission, the screen offers "Open Settings"; allowing it there gets the camera working',
+    'The "How it works" card (3 steps) shows on first launch and "Got it" closes it',
+    'The card does not come back on the next launch',
+    '"More help" on the card opens the Help screen',
+    'The ? button at the top of Capture reopens the card',
+  ]},
+  { title: 'Capture: camera and set-up', items: [
+    'The preview is live and the right way up; the status pill goes from Starting to Recording',
+    'The hint ("Stand in the box and hit…") shows, then fades once recording',
+    'Golfer box: dragging inside it moves it',
+    'Golfer box: dragging a corner resizes it; it can\'t go too small or slide under the controls',
+    'The golfer box is in the same place after closing and reopening the app',
+    'Swinging inside the box turns its outline green and its label to "Swing seen"',
+    'Tilting the phone shows the level bar; straightening it shows green "Level ✓", which then goes away',
+    'Tapping the status pill opens Levels: camera size and fps, watch, shutter and ISO, movement in box, last sound',
+    'Levels: "Movement in box" rises when you move in the box, and a clap shows up as a sound',
+    'The screen stays on while Capture is in front',
+    'Switching to Swings or Settings and back restarts the camera with no stall or black preview',
+  ]},
+  { title: 'Saving swings', items: [
+    'With AUTO on, hitting a ball saves the swing by itself',
+    'A soft two-note chime plays when a swing is saved',
+    'The chime is silent when the phone is on silent',
+    'With AUTO off, hitting a ball does not save, and the hint changes to "Swing, then tap SAVE…"',
+    'The SAVE button keeps the last few seconds (status shows "Saving")',
+    'A volume button saves, the same as SAVE',
+    'A Bluetooth camera remote saves, the same as SAVE',
+    'A loud sound with nobody moving in the golfer box does not save (a neighbour\'s shot)',
+    'Movement in the box without a strike sound does not save',
+    'Several shots hit quickly one after another are all saved',
+    'An auto-saved clip covers the whole swing: the chosen seconds before impact plus about 1.5 s after',
+    'The session count at the bottom goes up with each save, and tapping it opens the last swing',
+  ]},
+  { title: 'Instant replay', items: [
+    'After a save the replay starts by itself in slow motion; the pill reads "Replay · ¼ speed"',
+    'The replay starts just before the swing (not seconds of address) and loops from there',
+    '"How was it?" shows 8 results: Good, Push, Pull, Slice, Hook, Fat, Thin, Topped',
+    'With a club chosen the question reads "How was that 7i?"',
+    'One tap on a result tags the swing and goes back to the camera',
+    'Skip goes back to the camera without tagging',
+    'Tapping the video (or the close button) goes back to the camera',
+    'A new swing saved during a replay replaces it with the newest one',
+    'Leaving the app during a replay and coming back shows the live camera, not a frozen replay',
+  ]},
+  { title: 'Club', items: [
+    'The Club button on Capture opens the picker: D, 3W, 5W, Hy, 3i–9i, PW, GW, SW, LW and No club',
+    'The chosen club shows on the button and is still chosen after restarting the app',
+    'Every swing saved after that is tagged with the club',
+  ]},
+  { title: 'Swings (library)', items: [
+    'With nothing saved, the tab shows an empty message, not a blank screen',
+    'Swings are grouped into practice sessions with headers like "Today · 14:14–15:26"',
+    'A break of more than 45 minutes starts a new session',
+    'Tiles show a picture, the time and any tags; two-angle swings are marked',
+    'Tapping a tile opens that swing in review',
+    'A swing just saved on Capture is there when you come to the tab',
+    'Filter: "Favourites only" works',
+    'Filter: by club works',
+    'Filter: by result works',
+    'The filter sheet\'s "Show N" button matches the number shown, and the chip reads "Filter · n"',
+    'Clearing the filter brings everything back; a filter with no matches says "No swings match this filter."',
+    'Select: tapping swings selects them and the header counts them',
+    'Select: All / None works (All means all that the filter shows)',
+    'Select: Delete asks first, then removes the clips',
+    'Deleting with a filter on removes only swings you can see',
+    'Cancel, or leaving the tab, ends selection mode',
+  ]},
+  { title: 'Review a swing', items: [
+    'The clip opens and plays; play / pause works',
+    'Dragging the timeline scrubs smoothly and pauses playback',
+    'The timeline shows an impact mark, and "Jump to impact" goes to it',
+    'Back one frame and forward one frame each move exactly one frame',
+    'The speed button steps through ⅛×, ¼×, ½× and 1×',
+    'The star adds and removes the swing from favourites',
+    'Tag: changing the club works',
+    'Tag: tapping a result sets it; tapping it again clears it',
+    'Draw: choosing a tool pauses the video and shows a hint',
+    'Draw: Plane draws a line right across the picture',
+    'Draw: Line draws a segment',
+    'Draw: Circle draws from the centre outwards',
+    'Draw: Angle (drag one arm, tap the other end) shows the degrees',
+    'Draw: Undo removes the last drawing',
+    'Draw: "Clear all" asks first, then removes everything',
+    'Drawings stay in place while the video plays and are still there after reopening the swing',
+    '⋯ → Grid shows and hides grid lines',
+    '⋯ → Mirror flips the video, and the drawings flip with it',
+    '⋯ → "What to look for" opens Help at "Reading your swing"',
+    '⋯ → Save to Photos puts a slow-motion copy in Photos (first time asks for permission)',
+    'The copy in Photos plays in slow motion in the Photos app',
+    '⋯ → Share opens the share sheet with a slow-motion copy (try Messages or WhatsApp)',
+    'Tapping Save or Share twice quickly doesn\'t start two exports',
+    '⋯ → Delete swing asks first, deletes, and goes back',
+  ]},
+  { title: 'Compare two swings', items: [
+    '⋯ → "Compare with another swing" opens the picker, favourites first',
+    'The filter works in the picker',
+    'The two swings show side by side, lined up on impact',
+    'Play, scrub, frame step and speed drive both swings together',
+    'Jump to impact shows impact in both',
+    '⋯ → "Line up the swings": Earlier and Later move the right swing a frame at a time',
+    '"Line up on impact again" resets it',
+    'Grid and Mirror work',
+    'Save to Photos makes one side-by-side video',
+    'Share sends the side-by-side video',
+    'Comparing a ball-strike save with a SAVE-button save still lines up sensibly',
+  ]},
+  { title: 'Settings', items: [
+    'Frame rate: 60, 120 and 240 fps; rates the camera can\'t do are greyed out',
+    'The chosen frame rate is what Levels shows on Capture',
+    'If the camera can\'t give the chosen rate, Capture says so once',
+    'Sharp mode: crisper club, slightly darker picture (Levels shows a faster shutter)',
+    'Auto-saved swings keep: 2, 3 or 4 s before impact changes the clip length',
+    'SAVE button keeps: 4, 6 or 8 s changes the clip length',
+    '"Save when a ball is hit" matches the AUTO button on Capture',
+    'Impact sensitivity: Low, Medium, High; the help line changes with each',
+    'High catches soft strikes that Low ignores',
+    '"Sound when saved" turns the chime on and off',
+    'Dim screen between shots: dims after 30 s with nobody moving in the box; a touch or movement brings it back',
+    'With dimming off, the screen stays bright',
+    'Standby: after 5 minutes away, Capture shows "Standby"',
+    'Standby wakes in about a second by stepping into the box',
+    'Standby wakes by tapping the screen, SAVE or a remote',
+    'Storage shows the number of swings and the space they use, and updates after deleting',
+    '"Delete swings older than" 7 or 30 days says how many will go and asks first',
+    'Auto-delete never removes favourites',
+    'Every setting is still set after closing and reopening the app',
+    'The version number shows at the bottom',
+  ]},
+  { title: 'Help', items: [
+    'Settings → Help & tips lists 5 topics',
+    'Each topic opens and reads properly: Setting up the camera, Reading your swing, Tags, Devices, Troubleshooting',
+    'Help works in aeroplane mode',
+  ]},
+  { title: 'Second phone as a second camera', need: 'Needs two devices on the same Wi-Fi or hotspot.', items: [
+    'Camera phone: Settings → Devices → "Use this phone as the camera" opens camera mode',
+    'Camera phone shows a 6-digit code and "Waiting for the main phone…"',
+    'Camera phone: the view can be set to face on or down the line',
+    'Main phone: the camera icon on Capture opens the sheet and finds the camera phone',
+    'Picking it asks for the code; the right code connects ("Connected to …")',
+    'A wrong code is refused and asked for again',
+    'Typing the camera phone\'s address by hand also connects',
+    'The second time, it reconnects by itself without asking for the code',
+    'Levels on the main phone shows "2nd camera", its state and the sync',
+    'A swing saved on the main phone is filmed by both; the camera phone shows "Sending swing…"',
+    'In review the second angle appears a few seconds later, next to the first',
+    'The two angles are in step (film a clap from both: the clap frame matches)',
+    'Tapping an angle\'s label shows it alone; tapping again shows both',
+    '⋯ → "Line up the angles": Earlier, Later and Reset work',
+    'Drawings go on the angle you drew on',
+    'Save to Photos makes one side-by-side video of both angles',
+    'The swing\'s tile in Swings is marked as 2 angles',
+    'The camera phone dims on its tripod, and brightens when the link drops',
+    'The camera phone rests when the main phone is in standby, and wakes with it',
+    '"Stop camera mode" returns the camera phone to the normal app',
+    'Disconnect / Turn off on the main phone ends the link',
+    'With the camera phone gone, the main phone still saves swings normally',
+  ]},
+  { title: 'Watch (Apple Watch / Wear OS)', need: 'Needs a watch. The Apple Watch app needs the paid Apple developer account.', items: [
+    'The watch app opens and connects; Capture shows ⌚ on the status pill',
+    'Levels shows the watch state: not connected, sensing swings, or connected (tap to save)',
+    'Sense swings: your own shot saves',
+    'Sense swings: a neighbour\'s shot (sound but no wrist swing) does not save',
+    'Sense swings: Levels shows the last wrist speed and the tempo (for example 3.0 : 1)',
+    '"Save practice swings" saves a swing with no ball',
+    '"Save practice swings" is greyed out unless the watch is on Sense swings',
+    'Tap to save: SAVE on the watch saves the last few seconds',
+    'Off: the watch is ignored',
+    'The watch taps your wrist when a swing is saved',
+    'Apple Watch: keeps sensing with the screen off (golf workout); nothing appears in Health',
+    'Apple Watch: asks for Health access, and explains what to do if it was refused',
+    'Wear OS: shows "Watching for swings" and the last swing speed',
+    'A swing or SAVE on the watch wakes the phone from standby',
+  ]},
+  { title: 'Interruptions, heat and storage', items: [
+    'A phone or FaceTime call mid-session: recording carries on afterwards',
+    'Switching to another app and back: the camera restarts and saves still work',
+    'Locking and unlocking the phone: the camera restarts',
+    'Another app using the camera (or microphone) gives a clear message, not a frozen screen',
+    'About 10 minutes at 240 fps in the warm: the app drops to 60 fps and says so',
+    'With storage nearly full, the app says "Phone storage is nearly full…"',
+    'iPhone / iPad: brightness goes back to normal after dimming, also after quitting the app while dimmed',
+    'An hour-long session: no crash, no slowdown, swings still saving at the end',
+  ]},
+  { title: 'Screens and layout', items: [
+    'iPhone: everything fits in portrait; the tab bar never covers SAVE or the transport controls',
+    'iPad in landscape: Capture controls sit in a column on the right',
+    'iPad: starting in landscape shows the preview upright; turning 180° keeps it upright',
+    'iPad: a swing saved in each orientation plays the right way up',
+    'iPad in landscape: in review and compare the controls stand beside the video',
+    'iPad: Settings is a centred column, and Swings shows more tiles per row',
+    'Light mode and dark mode both look right',
+    'With large system text, nothing is cut off or overlapping',
+    'VoiceOver / TalkBack reads sensible names for the main buttons',
+    'Android: check the same screens on the Android phone',
+  ]},
+  { title: 'Your data', items: [
+    'Everything works in aeroplane mode (apart from the second camera, which needs Wi-Fi or a hotspot)',
+    'No sign-in or account is ever asked for',
+    'Swings, tags, favourites and drawings are all still there after restarting the phone',
+    'Installing an update over the top keeps all swings and settings',
+  ]},
+];
+
+const KEY = 'simpleswing-test-checklist-v1';
+let state = {};
+try { state = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
+state.done = state.done || {}; state.notes = state.notes || {}; state.meta = state.meta || {};
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
+// Keyed by the text, so reordering or adding items keeps existing ticks.
+const hash = (s) => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return 'i' + (h >>> 0).toString(36); };
+
+const list = document.getElementById('list');
+SECTIONS.forEach((sec, si) => {
+  const el = document.createElement('section');
+  const h2 = document.createElement('h2');
+  h2.append(`${si + 1}. ${sec.title}`);
+  const tally = document.createElement('small');
+  h2.append(tally);
+  el.append(h2);
+  if (sec.need) { const p = document.createElement('p'); p.className = 'need'; p.textContent = sec.need; el.append(p); }
+  const ul = document.createElement('ul');
+  sec.items.forEach((text) => {
+    const id = hash(sec.title + '|' + text);
+    const li = document.createElement('li');
+    const label = document.createElement('label');
+    const box = document.createElement('input');
+    box.type = 'checkbox'; box.checked = !!state.done[id];
+    box.addEventListener('change', () => { if (box.checked) state.done[id] = 1; else delete state.done[id]; save(); update(); });
+    const span = document.createElement('span'); span.textContent = text;
+    label.append(box, span); li.append(label); ul.append(li);
+  });
+  el.append(ul);
+  const notes = document.createElement('div'); notes.className = 'notes';
+  const b = document.createElement('b'); b.textContent = 'Notes';
+  const body = document.createElement('div'); body.contentEditable = 'plaintext-only';
+  if (body.contentEditable !== 'plaintext-only') body.contentEditable = 'true';
+  const nid = hash(sec.title);
+  body.textContent = state.notes[nid] || '';
+  body.addEventListener('input', () => { const t = body.innerText.trim(); if (t) state.notes[nid] = t; else { delete state.notes[nid]; body.textContent = ''; } save(); });
+  notes.append(b, body); el.append(notes);
+  sec.el = el; sec.tally = tally;
+  list.append(el);
+});
+
+function update() {
+  let done = 0, total = 0;
+  SECTIONS.forEach((sec) => {
+    const boxes = sec.el.querySelectorAll('li input');
+    const d = [...boxes].filter((x) => x.checked).length;
+    sec.tally.textContent = `${d} / ${boxes.length}`;
+    sec.tally.className = d === boxes.length ? 'done' : '';
+    done += d; total += boxes.length;
+  });
+  document.getElementById('count').textContent = `${done} / ${total} tested`;
+  document.getElementById('fill').style.width = total ? `${(100 * done) / total}%` : '0';
+}
+update();
+
+document.querySelectorAll('[data-meta]').forEach((input) => {
+  input.value = state.meta[input.dataset.meta] || '';
+  input.addEventListener('input', () => { state.meta[input.dataset.meta] = input.value; save(); });
+});
+document.getElementById('print').addEventListener('click', () => window.print());
+document.getElementById('reset').addEventListener('click', () => {
+  if (!confirm('Clear every tick, note and the device line?')) return;
+  state = { done: {}, notes: {}, meta: {} }; save(); location.reload();
+});
+</script>
+</body>
+</html>
