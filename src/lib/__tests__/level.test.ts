@@ -1,4 +1,4 @@
-import { levelAdvice, smoothTilt, tiltForScreen, tiltFromGravity } from '../level';
+import { levelAdvice, smoothTilt, screenTiltFromGravity, tiltFromGravity } from '../level';
 
 const deg = (d: number) => (d * Math.PI) / 180;
 
@@ -47,19 +47,36 @@ describe('levelAdvice', () => {
 });
 
 describe('a tablet on its side', () => {
+  const rad = (deg: number) => (deg * Math.PI) / 180;
+  /** Gravity for a landscape mount (along device x, sign = which side is down) leaning [deg] in the screen. */
+  const landscapeGravity = (side: 1 | -1, deg: number): [number, number, number] => [
+    side * Math.cos(rad(deg)),
+    Math.sin(rad(deg)),
+    0.05,
+  ];
+
   it('reads a level landscape mount as level in the screen frame', () => {
-    expect(tiltForScreen({ rollDeg: 90, pitchDeg: 3 }, true)).toEqual({ rollDeg: 0, pitchDeg: 3 });
-    expect(tiltForScreen({ rollDeg: -88, pitchDeg: 3 }, true).rollDeg).toBeCloseTo(2);
-    expect(tiltForScreen({ rollDeg: -92, pitchDeg: 3 }, true).rollDeg).toBeCloseTo(-2);
-    expect(tiltForScreen({ rollDeg: 92, pitchDeg: 3 }, true).rollDeg).toBeCloseTo(2);
-    expect(tiltForScreen({ rollDeg: 5, pitchDeg: 3 }, false)).toEqual({ rollDeg: 5, pitchDeg: 3 });
+    expect(screenTiltFromGravity(...landscapeGravity(1, 0), true).rollDeg).toBeCloseTo(0);
+    expect(screenTiltFromGravity(...landscapeGravity(-1, 0), true).rollDeg).toBeCloseTo(0);
+  });
+
+  it('keeps which way a landscape mount leans', () => {
+    expect(screenTiltFromGravity(...landscapeGravity(1, 5), true).rollDeg).toBeCloseTo(5);
+    expect(screenTiltFromGravity(...landscapeGravity(1, -5), true).rollDeg).toBeCloseTo(-5);
+    // The other landscape: the device's y axis points the other way across the screen.
+    expect(screenTiltFromGravity(...landscapeGravity(-1, 5), true).rollDeg).toBeCloseTo(-5);
+    expect(screenTiltFromGravity(...landscapeGravity(-1, -5), true).rollDeg).toBeCloseTo(5);
+  });
+
+  it('leaves portrait screens in the device frame', () => {
+    expect(screenTiltFromGravity(0.1, 1, 0.05, false)).toEqual(tiltFromGravity(0.1, 1, 0.05));
   });
 
   it('advises on the screen-frame tilt and never asks for an upright mount', () => {
-    expect(levelAdvice(tiltForScreen({ rollDeg: 90, pitchDeg: 3 }, true), true)).toBeNull();
-    expect(levelAdvice(tiltForScreen({ rollDeg: 86, pitchDeg: 3 }, true), true)).toBe('Tilted 4° sideways: straighten the tablet');
+    expect(levelAdvice(screenTiltFromGravity(...landscapeGravity(1, 0), true), true)).toBeNull();
+    expect(levelAdvice(screenTiltFromGravity(...landscapeGravity(1, 4), true), true)).toBe('Tilted 4° sideways: straighten the tablet');
     // Held portrait while the screen says landscape (rotation lock): say nothing rather than the wrong thing.
-    expect(levelAdvice(tiltForScreen({ rollDeg: 0, pitchDeg: 3 }, true), true)).toBeNull();
+    expect(levelAdvice(screenTiltFromGravity(0, 1, 0.05, true), true)).toBeNull();
   });
 });
 

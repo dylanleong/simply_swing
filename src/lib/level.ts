@@ -37,15 +37,17 @@ export function smoothTilt(prev: Tilt | null, next: Tilt, alpha = 0.2): Tilt {
 export const LANDSCAPE_ROLL_DEG = 60;
 
 /**
- * The tilt in the screen's frame. The accelerometer reads device axes, so on a tablet turned to
- * landscape a perfectly level mount reads as ±90° of roll; what the golfer needs is how far it is
- * from that. Portrait screens are the device frame already.
+ * The tilt in the screen's frame, straight from gravity. Portrait screens are the device frame
+ * ([tiltFromGravity]). On a tablet turned to landscape gravity runs along the device's x axis, and
+ * which way the mount leans shows only in the sign of y, so roll is read from y against |x| here
+ * rather than from the portrait roll (which folds y to its size and loses the direction).
  */
-export function tiltForScreen(t: Tilt, landscape: boolean): Tilt {
-  if (!landscape) return t;
+export function screenTiltFromGravity(x: number, y: number, z: number, landscape: boolean): Tilt {
+  const portrait = tiltFromGravity(x, y, z);
+  if (!landscape) return portrait;
   // VERIFY on a tablet: the sign decides which way the horizon bar leans; flip it here if it's backwards.
-  const roll = Math.sign(t.rollDeg || 1) * (Math.abs(t.rollDeg) - 90);
-  return { rollDeg: roll, pitchDeg: t.pitchDeg };
+  const roll = Math.atan2(y, Math.abs(x)) * DEG * (x < 0 ? -1 : 1);
+  return { rollDeg: roll, pitchDeg: portrait.pitchDeg };
 }
 
 /**

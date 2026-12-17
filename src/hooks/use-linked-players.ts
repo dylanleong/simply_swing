@@ -5,14 +5,8 @@ import { useEffect, useRef, useState } from 'react';
 import { CLIP_BUFFER_OPTIONS } from '@/lib/clip-playback';
 import { linkDriftSec, linkedTimeSec, type Link } from '@/lib/multicam';
 
-export const SPEEDS = [
-  { rate: 1, label: '1×' },
-  { rate: 0.5, label: '½' },
-  { rate: 0.25, label: '¼' },
-  { rate: 0.125, label: '⅛' },
-] as const;
-
-export const DEFAULT_RATE = 0.25;
+/** Clips open in slow motion. */
+const DEFAULT_RATE = 0.25;
 /** How often the second clip is checked against the first while playing. */
 const SYNC_TICK_MS = 200;
 

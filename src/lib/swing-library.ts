@@ -1,5 +1,5 @@
 import type { CameraView, TriggerSource } from '../../modules/swing-capture/src/SwingCapture.types';
-import { parseNotes, type Club, type ShotResult, type SwingNotes } from './swing-notes';
+import { CLIP_ASPECT, parseNotes, type Club, type ShotResult, type SwingNotes } from './swing-notes';
 
 /** The second camera's clip of a swing (`swing_<epochMs>.b.mp4` + `.b.json`), from a paired phone. */
 export type Angle = {
@@ -85,12 +85,9 @@ const sizeOrNull = (v: unknown) => {
   return n != null && n > 0 ? n : null;
 };
 
-/** Every clip was portrait 9:16 before sidecars carried a size. */
-export const DEFAULT_CLIP_ASPECT = 9 / 16;
-
 /** The clip's picture shape (width / height) as shown upright, for sizing panes and placing drawings. */
 export function clipAspect(clip: { width: number | null; height: number | null } | null | undefined): number {
-  return clip && clip.width != null && clip.height != null ? clip.width / clip.height : DEFAULT_CLIP_ASPECT;
+  return clip && clip.width != null && clip.height != null ? clip.width / clip.height : CLIP_ASPECT;
 }
 
 function parseJsonObject(json: string | null): Record<string, unknown> {
@@ -235,14 +232,6 @@ export function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024 * 1024) return `${Math.round(bytes / (1024 * 1024))} MB`;
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
 }
-
-export const SOURCE_LABEL: Record<TriggerSource, string> = {
-  manual: 'Button',
-  volumeKey: 'Remote',
-  watch: 'Watch',
-  impact: 'Impact',
-  wrist: 'Practice',
-};
 
 /** "14:14": for places where the day is already shown (a session header). */
 export function formatTimeOfDay(epochMs: number): string {

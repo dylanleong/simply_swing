@@ -1,5 +1,4 @@
-// Re-export the native module. On web, it will be resolved to SwingCaptureModule.web.ts
-// and on native platforms to SwingCaptureModule.ts
+// Re-export the native module (iOS and Android only).
 export { default } from './src/SwingCaptureModule';
 export { default as SwingCaptureView } from './src/SwingCaptureView';
 export { useCapturePermissions } from './src/useCapturePermissions';

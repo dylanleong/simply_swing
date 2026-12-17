@@ -169,6 +169,8 @@ function Review({ swing }: { swing: Swing }) {
 
   // Save / Share what's on screen: both angles side by side, or the one shown.
   const source = exportSource(swing, angle, layout);
+  /** Save / Share export what's on screen: with both angles up, an angle that can't play fails it too. */
+  const exportBlocked = failed || (source.angle != null && failedB);
 
   const run = async (kind: 'save' | 'share') => {
     setSheet(null);
@@ -359,10 +361,10 @@ function Review({ swing }: { swing: Swing }) {
           icon="ion:download-outline"
           label={SAVE_TO_PHOTOS}
           detail={busy ? 'Working…' : source.angle ? 'Side by side' : undefined}
-          disabled={busy || failed}
+          disabled={busy || exportBlocked}
           onPress={() => run('save')}
         />
-        <SheetRow icon="ion:share-outline" label="Share" disabled={busy || failed} onPress={() => run('share')} />
+        <SheetRow icon="ion:share-outline" label="Share" disabled={busy || exportBlocked} onPress={() => run('share')} />
         <SheetRow
           icon="ion:git-compare-outline"
           label="Compare with another swing"

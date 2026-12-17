@@ -15,11 +15,9 @@ const FRIENDLY: Record<string, string> = {
   E_NO_FORMAT: 'This camera can’t record video SimpleSwing can use.',
 };
 
-/** Codes whose native message already says what to do (which camera is busy, say). */
-const PASS_THROUGH = new Set(['E_CAMERA_BUSY']);
-
+/** The friendly text for [code]; codes without one (E_CAMERA_BUSY, whose native message says what to do) pass through. */
 export function friendlyEngineError(code: string | null | undefined, message: string): string {
-  if (!code || PASS_THROUGH.has(code)) return message;
+  if (!code) return message;
   return FRIENDLY[code] ?? message;
 }
 

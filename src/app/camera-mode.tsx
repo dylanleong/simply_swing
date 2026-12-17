@@ -33,6 +33,8 @@ import SwingCapture, {
 
 /** Nobody touches the camera phone once it's on its tripod. */
 const DIM_AFTER_MS = 30_000;
+/** Errors about one swing (a cut transfer, a missed trigger) or the camera taken by another app for a while. */
+const PASSING_ERRORS = ['E_PEER_CLIP', 'E_PEER_MISSED', 'E_CAMERA_BUSY'];
 
 /**
  * The camera phone records only what the main phone asks for, so it keeps the longest buffer any
@@ -129,6 +131,8 @@ function CameraPhone() {
     return () => sub.remove();
   }, [wake]);
 
+  /** The message on screen, when it's about one swing or a camera taken for a while (see PASSING_ERRORS). */
+  const passingErrorRef = useRef<string | null>(null);
   /** Whether the main phone was connected at the last status, to spot the link coming or going. */
   const wasConnected = useRef(false);
 
@@ -145,9 +149,19 @@ function CameraPhone() {
           wake();
         }
       }),
-      SwingCapture.addListener('onError', (e) => setError(friendlyEngineError(e.code, e.message))),
+      SwingCapture.addListener('onError', (e) => {
+        const message = friendlyEngineError(e.code, e.message);
+        passingErrorRef.current = PASSING_ERRORS.includes(e.code) ? message : null;
+        setError(message);
+      }),
       SwingCapture.addListener('onStateChange', (e) => {
         if (e.state === 'exporting') setFilmed((n) => n + 1);
+        // One swing's trouble (or the camera taken for a while) is over once the camera is filming again.
+        const passing = passingErrorRef.current;
+        if (passing && (e.state === 'armed' || e.state === 'exporting')) {
+          passingErrorRef.current = null;
+          setError((shown) => (shown === passing ? null : shown));
+        }
       }),
     ];
     return () => subs.forEach((s) => s.remove());

@@ -136,9 +136,6 @@ function previewFrame(view: LayoutRectangle, format: ActiveFormat | null | undef
   return { left: (view.width - width) / 2, top: (view.height - height) / 2, width, height };
 }
 
-/** `file:///…/swing_123.mp4` → `swing_123` (the library's id). */
-const swingIdFromUri = (uri: string) => uri.slice(uri.lastIndexOf('/') + 1).replace(/\.mp4$/, '');
-
 function instruction(state: EngineState, auto: boolean): string | null {
   switch (state) {
     case 'idle':
@@ -238,6 +235,8 @@ function Recorder() {
   const replayOpenRef = useRef(false);
   /** Engine has actually entered standby since the last wake (to spot wakes from remote / watch). */
   const sawStandbyRef = useRef(false);
+  /** The "another app has the camera" message, which goes once the engine has the camera back by itself. */
+  const cameraBusyRef = useRef<string | null>(null);
 
   // The tabs stay mounted: idle dimming, standby and the replay only run while Capture is in front.
   const focused = useIsFocused();
@@ -279,7 +278,10 @@ function Recorder() {
   useEffect(() => {
     const subs = [
       SwingCapture.addListener('onError', (e) => {
-        if (!PAIRING_ERROR_CODES.includes(e.code)) setError(friendlyEngineError(e.code, e.message));
+        if (PAIRING_ERROR_CODES.includes(e.code)) return;
+        const message = friendlyEngineError(e.code, e.message);
+        cameraBusyRef.current = e.code === 'E_CAMERA_BUSY' ? message : null;
+        setError(message);
       }),
       // A new swing interrupts the replay so the golfer sees the latest one.
       SwingCapture.addListener('onTrigger', () => {
@@ -289,7 +291,7 @@ function Recorder() {
       SwingCapture.addListener('onClipReady', (c) => {
         markActive();
         setSessionCount((n) => n + 1);
-        setLastSwing({ id: swingIdFromUri(c.uri), thumbUri: c.thumbUri });
+        setLastSwing({ id: c.id, thumbUri: c.thumbUri });
         setError(null);
         // Tagged with the club even if Capture was left while it saved; only the replay needs the screen.
         const club = settingsRef.current.club;
@@ -310,6 +312,12 @@ function Recorder() {
       }),
       // A remote / watch press wakes the engine natively; catch up with it.
       SwingCapture.addListener('onStateChange', (e) => {
+        // The camera came back after another app had it (the engine reopens it on return): drop that message.
+        const busy = cameraBusyRef.current;
+        if ((e.state === 'armed' || e.state === 'standby') && busy) {
+          cameraBusyRef.current = null;
+          setError((shown) => (shown === busy ? null : shown));
+        }
         if (e.state === 'standby') sawStandbyRef.current = true;
         if (e.state === 'armed' && sawStandbyRef.current) {
           sawStandbyRef.current = false;
@@ -385,7 +393,7 @@ function Recorder() {
     return () => clearTimeout(timer);
   }, [clip]);
 
-  // The frame-rate fallback line fades by itself (it's set from the engine's state event below).
+  // The frame-rate fallback line fades by itself (it's set from the engine's state event above).
   useEffect(() => {
     if (!fpsHint) return;
     const timer = setTimeout(() => setFpsHint(null), FPS_HINT_MS);
@@ -508,6 +516,8 @@ function Recorder() {
   const statusColor = state === 'armed' ? '#FF3B30' : saving ? '#FFB020' : '#9BA1A6';
   const statusLabel =
     state === 'armed' ? 'Recording' : saving ? 'Saving' : state === 'standby' ? 'Standby' : 'Starting';
+  /** What the pill says (and reads out): the replay, or the engine's state. */
+  const pillLabel = clip ? 'Replay · ¼ speed' : statusLabel;
   const frame = viewLayout ? previewFrame(viewLayout, format, isLandscape) : null;
   // With the controls beside the preview nothing covers its bottom edge.
   const bottomLimit = sideColumn ? (viewLayout ? viewLayout.height + BOX_GAP : null) : bottomBarTop;
@@ -591,17 +601,18 @@ function Recorder() {
           onLayout={(e) => setTopControlsBottom(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`${statusLabel}. Show levels`}
+            accessibilityLabel={`${pillLabel}${watch.sensing && !clip ? ', watch sensing swings' : ''}. Show levels`}
             onPress={() => setShowLevels((v) => !v)}
             style={styles.pill}>
             <View style={[styles.dot, { backgroundColor: statusColor }]} />
-            <ThemedText style={styles.pillText}>{clip ? 'Replay · ¼ speed' : statusLabel}</ThemedText>
-            {/* The watch is sensing swings: an icon and the word, readable from the tee. */}
+            <ThemedText style={styles.pillText}>{pillLabel}</ThemedText>
+            {/* The watch is sensing swings. Status, so it lives in the pill after a divider, never in a
+                round button of its own: round buttons are the things to press. */}
             {watch.sensing && !clip && (
-              <View style={styles.watchBadge}>
+              <>
+                <View style={styles.pillDivider} />
                 <Icon name="mci:watch" size={20} color={theme.accent} />
-                <ThemedText style={[styles.pillText, { color: theme.accent }]}>Watch</ThemedText>
-              </View>
+              </>
             )}
           </Pressable>
           <View style={styles.flex} />
@@ -655,7 +666,7 @@ function Recorder() {
             {fpsHint}
           </ThemedText>
         )}
-        <LevelIndicator active={!clip && state !== 'standby'} landscape={isLandscape} />
+        <LevelIndicator active={focused && !clip && state !== 'standby'} landscape={isLandscape} />
         {error && (
           <ThemedText type="small" style={[styles.instruction, styles.error]} pointerEvents="none">
             {error}
@@ -729,7 +740,7 @@ function Recorder() {
 
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Save the last ${settings.lookbackSec} seconds`}
+          accessibilityLabel={state === 'standby' ? 'Wake the camera' : `Save the last ${settings.lookbackSec} seconds`}
           disabled={state !== 'armed' && state !== 'standby'}
           onPress={onSave}
           style={({ pressed }) => [
@@ -853,7 +864,7 @@ const styles = StyleSheet.create({
   },
   dot: { width: 10, height: 10, borderRadius: 5 },
   pillText: { color: '#fff', fontWeight: '600', fontSize: 15, lineHeight: 20 },
-  watchBadge: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one, marginLeft: Spacing.one },
+  pillDivider: { width: StyleSheet.hairlineWidth * 2, height: 16, backgroundColor: 'rgba(255,255,255,0.35)' },
   flex: { flex: 1 },
   topButtons: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   roundButton: {

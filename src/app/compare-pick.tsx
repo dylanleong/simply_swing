@@ -1,4 +1,4 @@
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -34,7 +34,6 @@ export default function ComparePickScreen() {
 
   return (
     <ThemedView style={styles.container}>
-      <Stack.Screen options={{ title: 'Compare with…' }} />
       <SafeAreaView style={styles.container} edges={['bottom']}>
         <ThemedText type="small" themeColor="textSecondary" style={styles.hint}>
           The two swings play side by side, lined up on impact.

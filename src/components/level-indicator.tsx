@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
-import { levelAdvice, smoothTilt, tiltForScreen, tiltFromGravity, type Tilt } from '@/lib/level';
+import { levelAdvice, screenTiltFromGravity, smoothTilt, type Tilt } from '@/lib/level';
 
 const UPDATE_MS = 100;
 /** How long "Level ✓" stays after the phone is straightened. */
@@ -32,7 +32,7 @@ export function LevelIndicator({ active, landscape = false }: { active: boolean;
         if (!ok || cancelled) return;
         Accelerometer.setUpdateInterval(UPDATE_MS);
         sub = Accelerometer.addListener(({ x, y, z }) => {
-          const next = smoothTilt(smoothed.current, tiltForScreen(tiltFromGravity(x, y, z), landscape));
+          const next = smoothTilt(smoothed.current, screenTiltFromGravity(x, y, z, landscape));
           smoothed.current = next;
           const now = Date.now();
           if (levelAdvice(next, landscape)) {

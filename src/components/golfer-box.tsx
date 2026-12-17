@@ -34,13 +34,15 @@ export function GolferBox({ frame, bounds, roi, onChange, active, activeColor }:
   const h = useSharedValue(roi.height);
   const start = useSharedValue<NormalizedRect>(roi);
 
-  // Follow external changes (loaded settings, reset).
+  // Follow external changes (loaded settings, reset). By value: the parent passes a new object on
+  // every render (several a second while recording), and resetting on each would undo a drag in progress.
+  const { x: rx, y: ry, width: rw, height: rh } = roi;
   useEffect(() => {
-    x.set(roi.x);
-    y.set(roi.y);
-    w.set(roi.width);
-    h.set(roi.height);
-  }, [roi, x, y, w, h]);
+    x.set(rx);
+    y.set(ry);
+    w.set(rw);
+    h.set(rh);
+  }, [rx, ry, rw, rh, x, y, w, h]);
 
   const commit = (nx: number, ny: number, nw: number, nh: number) => onChange({ x: nx, y: ny, width: nw, height: nh });
 

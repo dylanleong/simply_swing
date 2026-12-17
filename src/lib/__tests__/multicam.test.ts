@@ -1,11 +1,11 @@
 import {
   angleLabels,
+  angleLink,
   angleShiftSec,
-  angleTimeSec,
   compareLink,
-  driftCorrectionSec,
   exportSource,
   formatSync,
+  linkDriftSec,
   linkedTimeSec,
   nudgeStepMs,
   otherView,
@@ -32,18 +32,18 @@ describe('angle alignment', () => {
   it('lines the clips up on the shared anchor', () => {
     // Impact is 3.0 s into the main clip and 3.1 s into the second angle.
     expect(angleShiftSec(swing, angle())).toBeCloseTo(0.1);
-    expect(angleTimeSec(3.0, swing, angle())).toBeCloseTo(3.1);
-    expect(angleTimeSec(0, swing, angle())).toBeCloseTo(0.1);
+    expect(linkedTimeSec(3.0, angleLink(swing, angle()))).toBeCloseTo(3.1);
+    expect(linkedTimeSec(0, angleLink(swing, angle()))).toBeCloseTo(0.1);
   });
 
   it('applies the manual nudge', () => {
-    expect(angleTimeSec(3.0, swing, angle({ nudgeMs: -12.5 }))).toBeCloseTo(3.0875);
+    expect(linkedTimeSec(3.0, angleLink(swing, angle({ nudgeMs: -12.5 })))).toBeCloseTo(3.0875);
   });
 
   it('clamps to the second clip', () => {
-    expect(angleTimeSec(0, swing, angle({ anchorOffsetMs: 2500 }))).toBe(0);
-    expect(angleTimeSec(10, swing, angle())).toBeCloseTo(4.6);
-    expect(angleTimeSec(10, swing, angle({ durationMs: null }))).toBeCloseTo(10.1);
+    expect(linkedTimeSec(0, angleLink(swing, angle({ anchorOffsetMs: 2500 })))).toBe(0);
+    expect(linkedTimeSec(10, angleLink(swing, angle()))).toBeCloseTo(4.6);
+    expect(linkedTimeSec(10, angleLink(swing, angle({ durationMs: null })))).toBeCloseTo(10.1);
   });
 
   it('treats a main clip without an anchor as anchored at 0', () => {
@@ -51,14 +51,14 @@ describe('angle alignment', () => {
   });
 });
 
-describe('driftCorrectionSec', () => {
+describe('drift correction (linkDriftSec)', () => {
   it('leaves the players alone within a frame', () => {
-    expect(driftCorrectionSec(1.0, 1.1 + 0.003, swing, angle())).toBe(0); // 3 ms < 1/240 s
+    expect(linkDriftSec(1.0, 1.1 + 0.003, angleLink(swing, angle()))).toBe(0); // 3 ms < 1/240 s
   });
 
   it('seeks back when drift exceeds a frame', () => {
-    expect(driftCorrectionSec(1.0, 1.15, swing, angle())).toBeCloseTo(-0.05);
-    expect(driftCorrectionSec(1.0, 1.0, swing, angle())).toBeCloseTo(0.1);
+    expect(linkDriftSec(1.0, 1.15, angleLink(swing, angle()))).toBeCloseTo(-0.05);
+    expect(linkDriftSec(1.0, 1.0, angleLink(swing, angle()))).toBeCloseTo(0.1);
   });
 });
 

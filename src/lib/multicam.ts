@@ -80,11 +80,6 @@ export function compareLink(
   };
 }
 
-/** Where the second angle should be when the main clip is at [tA] seconds (clamped to the clip). */
-export function angleTimeSec(tA: number, swing: Pick<Swing, 'anchorOffsetMs'>, angle: Angle): number {
-  return linkedTimeSec(tA, angleLink(swing, angle));
-}
-
 /** Review shows both angles, or one of them full size. */
 export type ReviewLayout = 'both' | 'a' | 'b';
 
@@ -104,19 +99,6 @@ export function exportSource(
 
 /** One frame of the second angle, the step for manual alignment. */
 export const nudgeStepMs = (fps: number | null) => 1000 / (fps ?? 120);
-
-/**
- * Seconds to seek the second angle by to bring it back in line, or 0 if it's within one of its
- * frames (two native players drift apart while playing; seeking on every tick would stutter).
- */
-export function driftCorrectionSec(
-  posA: number,
-  posB: number,
-  swing: Pick<Swing, 'anchorOffsetMs'>,
-  angle: Angle
-): number {
-  return linkDriftSec(posA, posB, angleLink(swing, angle));
-}
 
 /** "±2 ms" for the sync readout; under 1 ms reads as "±1 ms" (sub-frame either way). */
 export function formatSync(syncMs: number | null): string | null {

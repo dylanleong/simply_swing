@@ -6,6 +6,7 @@ import { Spacing } from '@/constants/theme';
 import type { CodeRequest } from '@/hooks/use-main-peer-link';
 import { useTheme } from '@/hooks/use-theme';
 import { isPairingCode, PAIRING_CODE_LENGTH, pairingCodeDigits } from '@/lib/capture-settings';
+import { MAX_CONTENT_WIDTH } from '@/lib/layout';
 import { formatSync } from '@/lib/multicam';
 import type { PeerInfo, PeerStatusEvent } from '../../modules/swing-capture';
 
@@ -242,7 +243,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: Spacing.four,
   },
-  card: { borderRadius: Spacing.four, maxHeight: '85%', overflow: 'hidden' },
+  card: { borderRadius: Spacing.four, maxHeight: '85%', overflow: 'hidden', width: '100%', maxWidth: MAX_CONTENT_WIDTH, alignSelf: 'center' },
   content: { padding: Spacing.four, gap: Spacing.three },
   title: { fontSize: 26, lineHeight: 32 },
   connected: { padding: Spacing.three, borderRadius: Spacing.three, gap: Spacing.one },

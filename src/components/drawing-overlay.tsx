@@ -20,7 +20,7 @@ const GRID_COLOR = 'rgba(255,255,255,0.28)';
 const STROKE = 3;
 const GRID_COLUMNS = 6;
 const GRID_ROWS = 10;
-/** Drags shorter than this (fraction of the picture width) count as taps. */
+/** Drags shorter than this (fraction of the picture height, measured on the upright picture) count as taps. */
 const MIN_DRAG = 0.02;
 
 /**

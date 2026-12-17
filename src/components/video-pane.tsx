@@ -8,13 +8,13 @@ import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { fitRect, type Shape } from '@/lib/swing-notes';
-import { DEFAULT_CLIP_ASPECT } from '@/lib/swing-library';
+import { CLIP_ASPECT } from '@/lib/swing-notes';
 
 /** One clip in review or compare: the video, its drawings and grid, an optional corner label. */
 export function VideoPane({
   player,
   label,
-  aspect = DEFAULT_CLIP_ASPECT,
+  aspect = CLIP_ASPECT,
   mirrored = false,
   grid = false,
   shapes = [],
