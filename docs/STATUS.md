@@ -1,6 +1,6 @@
 # SimpleSwing: status and hand-over
 
-_Last updated 2026-12-07 (first iOS build on the Mac). The plan is in [`PLAN.md`](PLAN.md); this file records what has actually been built, what was learned on real devices, and what comes next._
+_Last updated 2026-12-17 (front camera, first iPhone run, Apple Watch install attempt). The plan is in [`PLAN.md`](PLAN.md); this file records what has actually been built, what was learned on real devices, and what comes next._
 
 ## Where we are
 
@@ -132,6 +132,15 @@ Android 17 ignores a portrait lock on screens 600 dp and wider (tablets, unfolde
 - **Phone side:** `modules/swing-capture/ios/WatchBridge.swift` mirrors `WearBridge.kt`; `TriggerFusion.swift` and `WristTempo.swift` are ports (Kotlin test cases pass in Docker); `CaptureEngine.swift` wires fusion, practice swings, tempo in the sidecar, `saved` and state broadcasts, as on Android.
 - **Messages** (WatchConnectivity `sendMessage`; `t` is always the type, `v` the protocol version, 1): watch → phone `hello`, `trigger`, `swing` {ageMs, peakDps, backswingMs?, downswingMs?}, `heartbeat` (the only one sent with a reply handler: the phone answers `state` {state, mode}, which reaches a watch in a background workout when the phone's own messages may not), `pong` {ns}; phone → watch `state` {state}, `saved`, `rejected` {state}, `config` {mode}, `ping` {ns}. The phone also keeps the application context `{mode, state}` current. Nothing falls back to `transferUserInfo`: a late trigger or swing would do harm.
 - **To verify on the first device run:** the `// VERIFY:` comments in `WatchBridge.swift`, `PhoneLink.swift` and `SwingSensor.swift` (WCSession delegate signatures, workout recovery, whether motion timestamps share the uptime clock); haptics and 100 Hz motion with the wrist down; whether `config` "auto" arriving in the background can start the workout. Enable HealthKit for `app.simpleswing.watchkitapp` in the developer portal. Optional later: start the watch from the phone with `HKHealthStore.startWatchApp(with:)` (needs HealthKit on the phone too).
+
+### Installing on a real watch (2026-12-15: not done yet)
+
+Tried with an iPhone 15 Pro Max + Apple Watch SE (both 27.2.1), Xcode 27.2, free Personal Team.
+
+- **The project must include the watch target:** `npx expo prebuild -p ios --clean` without `SIMPLESWING_NO_WATCH`. `expo run:ios --device` can't create profiles; build with `xcodebuild … -allowProvisioningUpdates -allowProvisioningDeviceRegistration`, then `xcrun devicectl device install app`. A free team signs the watch target fine with only the iPhone / iPad registered.
+- **The watch app reaches the watch** (it's offered in the iPhone's Watch app) **but won't install:** "integrity could not be verified", because the watch isn't in the provisioning profile. It gets registered only once this Mac has paired with it.
+- **Pairing is where it's stuck.** Xcode 27 has no Devices and Simulators window: it's the **Device Hub** app (Xcode → Open Developer Tool → Device Hub), and a watch is paired directly over Wi-Fi with **+ → Pair Nearby Device…**, not through the cabled iPhone. Developer Mode shows on the watch only after pairing was started. Public Wi-Fi doesn't work (devices can't see each other); on a phone hotspot the Mac could ping the watch, with Developer Mode on, but the watch never advertised `_remotepairing._tcp`, so Device Hub listed nothing. Untried: restarting the Mac, a home router. Otherwise: the paid account and TestFlight.
+- **Debugging a device from the Mac:** `xcrun devicectl device capture screenshot`, `… process launch --console` (NSLog output), `… copy from --domain-type appDataContainer` (clips, `Documents/capture-settings.json`). Killing a console-launched app repeatedly while it held the camera coincided with every camera on the iPhone going black (Apple's Camera app too) until the phone was restarted: close the app on the phone first.
 
 ## Watch: how wrist detection works (Wear OS)
 

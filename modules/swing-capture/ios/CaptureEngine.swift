@@ -179,7 +179,8 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     center.addObserver(forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: nil) { [weak self] _ in
       self?.queue.async { self?.handleThermal() }
     }
-    center.addObserver(forName: AVCaptureSession.wasInterruptedNotification, object: session, queue: nil) { [weak self] _ in
+    center.addObserver(forName: AVCaptureSession.wasInterruptedNotification, object: session, queue: nil) { [weak self] note in
+      NSLog("SwingCapture: session interrupted, reason \(String(describing: note.userInfo?[AVCaptureSessionInterruptionReasonKey]))")
       self?.queue.async { self?.handleInterruption() }
     }
     center.addObserver(forName: AVCaptureSession.interruptionEndedNotification, object: session, queue: nil) { [weak self] _ in
@@ -385,6 +386,10 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
       "highSpeed": fps > 60,
     ]
     locked { _format = format }
+    #if DEBUG
+    awaitingFirstFrame = true
+    NSLog("SwingCapture: camera \(device?.localizedName ?? "none") (\(cfg.front ? "front" : "back")) \(activeDims.width)x\(activeDims.height) @ \(fps) fps, asked \(cfg.fps); running=\(session.isRunning) inputs=\(session.inputs.count) outputs=\(session.outputs.count) standby=\(standby)")
+    #endif
     setState(standby ? .standby : .armed)
   }
 
@@ -602,7 +607,14 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     }
   }
 
+  /// Debug builds log the first frame after each (re)configure: a black preview with no frames is the camera, not the view.
+  private var awaitingFirstFrame = false
+
   private func handleVideo(_ sample: CMSampleBuffer, time: Double) {
+    if awaitingFirstFrame {
+      awaitingFirstFrame = false
+      NSLog("SwingCapture: first frame at \(time)")
+    }
     reportDrops(at: time)
     if let recorder {
       timed("write") { recorder.appendVideo(sample, time: time) }
@@ -898,6 +910,7 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
   }
 
   private func handleRuntimeError(_ error: Error?) {
+    NSLog("SwingCapture: session runtime error: \(String(describing: error))")
     guard let cfg = config else { return }
     // Media services can reset; restart the session once with the same settings.
     if !session.isRunning { session.startRunning() }
@@ -977,6 +990,7 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
   }
 
   private func fail(code: String, message: String) {
+    NSLog("SwingCapture: failed \(code): \(message)")
     listener?.engineError(code: code, message: message)
     teardown()
   }
