@@ -96,7 +96,7 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
   private var lastMotionReport = -Double.infinity
   private var lastExposureReport = -Double.infinity
   private var pending: PendingClip?
-  /// Capture-clock time until which impact sounds are ignored (our own saved chime is playing).
+  /// Capture-clock time until which impact sounds are ignored (a screen tap, or our own saved chime).
   private var muteImpactUntil = -Double.infinity
   private var cleanedLeftovers = false
 
@@ -155,6 +155,8 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
   private static let cooldown = 3.0
   /// Impact detection stays off this long after the chime ends (room echo, the phone's own speaker).
   private static let chimeMuteMargin = 0.4
+  /// Impact sounds are ignored this long after a screen touch (Android TOUCH_MUTE_US).
+  private static let touchMute = 1.5
   /// How long a sound the wrist didn't claim keeps its level details for a late wrist message.
   private static let lateWrist = 2.5
   private static let exportWatchdog = 3.0
@@ -255,6 +257,14 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     locked { _previewRotation = degrees }
   }
 
+  /// A finger touched the screen: its tap reaches the microphone, so don't take it for an impact.
+  /// Any thread.
+  func noteTouch() {
+    queue.async {
+      self.muteImpactUntil = max(self.muteImpactUntil, self.now() + Self.touchMute)
+    }
+  }
+
   /// Whether the front camera is the one running: its preview is mirrored and turned differently.
   var isFront: Bool { locked { _front } }
 
@@ -342,7 +352,9 @@ final class CaptureEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
   func supportedFps(front: Bool = false) -> [Int] {
     guard let device = Self.camera(front: front) else { return [] }
     let best = Self.candidateFormats(device).map(Self.maxFps).max() ?? 0
-    return [60, 120, 240].filter { $0 <= best }
+    // Like Android: the normal-speed rate the camera really has (up to 60), then the slow-motion ones.
+    let normal = min(best, 60)
+    return (normal > 0 ? [normal] : []) + [120, 240].filter { $0 <= best }
   }
 
   // MARK: - Configuration (queue)

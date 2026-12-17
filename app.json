@@ -22,12 +22,7 @@
         "NSLocalNetworkUsageDescription": "SimpleSwing connects to your other phone on the same Wi-Fi so it can film a second angle of your swing. Nothing leaves your local network.",
         "NSBonjourServices": [
           "_simpleswing._tcp"
-        ],
-        "NSHealthShareUsageDescription": "SimpleSwing runs a golf workout on your watch so it can sense your swings with the screen off. Nothing is saved to Health.",
-        "NSHealthUpdateUsageDescription": "SimpleSwing runs a golf workout on your watch so it can sense your swings with the screen off. Nothing is saved to Health."
-      },
-      "entitlements": {
-        "com.apple.developer.healthkit": true
+        ]
       },
       "privacyManifests": {
         "NSPrivacyTracking": false,

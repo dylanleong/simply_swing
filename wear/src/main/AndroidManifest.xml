@@ -8,6 +8,8 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH" />
   <!-- Normal (install-time) permission; satisfies Android 14's requirement for health FGS. -->
   <uses-permission android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS" />
+  <!-- Wear OS 4+: shows the ongoing sensing notice (asked once, when sensing first starts). -->
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
   <application
     android:allowBackup="false"

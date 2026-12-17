@@ -1,5 +1,8 @@
 package app.simpleswing.wear
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -39,6 +42,7 @@ class MainActivity : ComponentActivity(), MessageClient.OnMessageReceivedListene
   companion object {
     const val PREFS = "simpleswing"
     const val KEY_MODE = "watchMode"
+    const val KEY_ASKED_NOTIFICATIONS = "askedNotifications"
   }
 
   private val messages by lazy { Wearable.getMessageClient(this) }
@@ -72,6 +76,20 @@ class MainActivity : ComponentActivity(), MessageClient.OnMessageReceivedListene
     },
   )
 
+  /**
+   * Wear OS 4+ (Android 13) hides the ongoing "Watching for your swings" notice unless notifications are
+   * allowed, and that notice is how the wearer sees sensing is on (and stops it). Asked once, the
+   * first time sensing starts. The answer changes nothing here: refused, sensing still runs, its
+   * notice is just hidden.
+   */
+  private fun askForNotificationsOnce() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+    if (prefs.getBoolean(KEY_ASKED_NOTIFICATIONS, false)) return
+    prefs.edit().putBoolean(KEY_ASKED_NOTIFICATIONS, true).apply()
+    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     lifecycle.addObserver(ambientObserver)
@@ -83,7 +101,10 @@ class MainActivity : ComponentActivity(), MessageClient.OnMessageReceivedListene
     messages.addListener(this)
     SwingSensorService.listener = { runOnUiThread(::refreshSensing) }
     refreshSensing()
-    if (mode == WearProtocol.MODE_AUTO) SwingSensorService.start(this)
+    if (mode == WearProtocol.MODE_AUTO) {
+      SwingSensorService.start(this)
+      askForNotificationsOnce()
+    }
     sendToPhone(WearProtocol.PATH_HELLO)
   }
 

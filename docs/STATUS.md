@@ -6,15 +6,15 @@ _Last updated 2026-12-17 (front camera, first iPhone run, Apple Watch install at
 
 | Area | Android | iOS |
 |---|---|---|
-| Capture engine (rolling buffer, triggers, export) | ✅ Built and verified on the test phone | 🟡 **Compiles** (Xcode 27.2, 2026-12-07) and launches on the iOS 27 simulator; not yet run on a device |
+| Capture engine (rolling buffer, triggers, export) | ✅ Built and verified on the test phone | 🟡 Installed and tested on an iPhone 15 Pro Max and an iPad (2026-12-15): generally works (developer's report); device checklist below still partly open |
 | Impact-sound detector + golfer-box motion gate | ✅ Verified (claps / arm swings at home) | 🟡 Ported, untested |
 | Capture UI, golfer box, help, levels, idle dim / standby | ✅ Verified | Shared JS. Should work once the engine compiles |
 | Swings library, review (speeds, frame step), multi-delete | ✅ Verified | Shared JS |
 | Save to Photos / Share (slow-motion export) | ✅ Built | 🟡 Ported (re-encodes; see below) |
 | Settings (fps, clip length, sensitivity, sharp, battery, storage) | ✅ Built | Shared JS |
 | Second phone as a second camera (multicam) | ✅ First two-phone run worked (HONOR main + OnePlus 9 camera, in sync ±11 ms) | 🟡 Ported, compiles; not yet run on a device |
-| Watch: tap-to-save remote | 🟡 Wear OS app built (`wear/`), never run on a watch | 🟡 Apple Watch app (`targets/watch/`) compiles; never run on a watch |
-| Watch: wrist swing detection + sound fusion | 🟡 Built and unit-tested, **never run on a watch** (OnePlus Watch 2R to come) | 🟡 Written (golf workout + 100 Hz motion); detector/fusion unit-tested on Linux; compiles, never run on a watch |
+| Watch: tap-to-save remote | 🟡 Wear OS app tested on a watch (developer's report, Dec 2026) | 🟡 Apple Watch app (`targets/watch/`) launches in the watchOS 27.3 simulator (2026-12-17; SAVE screen, "Connecting…", WatchConnectivity reaches the phone); never run on a watch |
+| Watch: wrist swing detection + sound fusion | 🟡 Built and unit-tested; tested on a watch (developer's report), tuning on real swings still to do | 🟡 Written (golf workout + 100 Hz motion); detector/fusion unit-tested on Linux; compiles, never run on a watch |
 | Shot tags, club, favourites, filters, practice sessions | ✅ Verified on the HONOR | Shared JS |
 | Review tools: plane / line / circle / angle, grid, mirror; compare two swings | ✅ Verified on the HONOR | Shared JS (mirror relies on the video view's transform) |
 | Camera level check (accelerometer) | 🟡 Built; only checked lying flat (stays quiet). Check the tilt direction by hand | 🟡 Untested: the accelerometer's sign may differ |
@@ -120,7 +120,7 @@ Android 17 ignores a portrait lock on screens 600 dp and wider (tablets, unfolde
 **Settings → Recording → Camera: Back / Front** (`CaptureSettings.camera`, `CaptureConfig.camera`; `getCapabilitiesAsync(camera)` gives that camera's frame rates). Front lets the golfer watch the screen while swinging. The preview is mirrored (the OS does it); saved clips are not, so a right-hander stays one.
 
 - **iOS:** `CaptureEngine.setUpSession` swaps the video input. The preview and the stored frames both turn by `Orientation.frontRotation` (the back camera's turn with the two landscapes swapped; `_frameRotation`), and `sampleMotion` flips the golfer box left-right to match the mirrored preview. First iPhone run (15 Pro Max, 2026-12-15): front records 1080p at 120 fps; a first version that added 180° to the frames saved clips upside down, now fixed. **Still to verify on a device:** preview upright and mirrored, clip and thumbnail upright and unmirrored, "Movement in box" follows the box, in portrait and (iPad) both landscapes. An iPad with the front camera on its long edge may need different angles (`// VERIFY:` in `Orientation.swift`).
-- **Android:** `CameraFormats.cameraId(front)`, `Orientation.clipOrientation(…, front)` (unit test added; compiles and passes in CI since 2026-12-17). **On the HONOR (2026-12-17, phone lying flat, portrait):** the front camera records 1080p at **30 fps** only (no high-speed mode), and Capture says so; the saved clip is the left-right flip of the preview and the same way up, as intended. In Settings all three frame-rate options look greyed out with Front chosen (30 isn't one of them): the screen doesn't say what Front will actually record at. Still to check: upright with the phone standing, landscape, a real swing in the golfer box.
+- **Android:** `CameraFormats.cameraId(front)`, `Orientation.clipOrientation(…, front)` (unit test added; compiles and passes in CI since 2026-12-17). **On the HONOR (2026-12-17, phone lying flat, portrait):** the front camera records 1080p at **30 fps** only (no high-speed mode), and Capture says so; the saved clip is the left-right flip of the preview and the same way up, as intended. Settings used to grey out every frame-rate option with Front chosen (30 wasn't one of them), and 60 with Back (the HONOR's normal video tops out at 30; only high speed goes faster). Fixed 2026-12-17: the normal-speed choice is labelled with the camera's real rate (`fpsChoices`), the highlight shows what will record (`effectiveFps`) without changing the saved preference, and a camera with no slow motion says so. iOS now reports rates the same way. Still to check: upright with the phone standing, landscape, a real swing in the golfer box.
 
 ## Apple Watch (added 2026-10-16, written blind; compiles since 2026-12-07)
 
@@ -274,7 +274,7 @@ Test phone: HONOR VKP-NX9, Android 16 (MagicOS), Qualcomm. It records 1080p at 1
 2. **Constrained high-speed sessions accept only two outputs** (preview and encoder), and the **preview runs at 30 fps** while the encoder gets 120 fps. Motion sensing therefore copies the preview with `PixelCopy` at 15 fps rather than adding an `ImageReader`.
 3. **The tab bar keeps the Capture view, and its SurfaceView surface, alive** across tab switches. The engine must reuse a still-valid preview surface on restart, or it waits forever on "Starting camera".
 4. **A paused replay overlay looks like a frozen camera** after locking and unlocking. Replays now close when the app is backgrounded, and after 2 min as a safety net (`REPLAY_SAFETY_CLOSE_MS`).
-5. **The phone's microphone hears screen taps** at −30 to −50 dB. That is why the detector has an absolute loudness floor (−32 dB at medium; −24 low, −40 high) and mutes for 1.5 s after a touch. Touch-mute is Android-only so far.
+5. **The phone's microphone hears screen taps** at −30 to −50 dB. That is why the detector has an absolute loudness floor (−32 dB at medium; −24 low, −40 high) and mutes for 1.5 s after a touch. iOS does the same since 2026-12-17: a window-level gesture recogniser that only observes (`TouchWatcher` in `SwingCaptureView.swift`) calls `CaptureEngine.noteTouch()`.
 6. **The `logcat` buffer is tiny** (256 KB) and HONOR's camera service floods it. Run `adb logcat -G 16M` and filter by tag (`-s SwingCaptureEngine:I`).
 7. **Release Gradle builds run out of memory at 2 GB** (lint). Pass `-Dorg.gradle.jvmargs=-Xmx6g`.
 8. **Put overlays on the picture, not the pane.** With "contain", a video pane has letterbox bars, so labels and drawings are positioned from `fitRect`. Otherwise they float in the bars or drift off the golfer when the layout changes.
@@ -370,15 +370,14 @@ Free Personal Team signing works (HealthKit included) for the phone app; the wat
 
 ### Not yet on iOS
 
-- Touch-mute of the impact detector (Android catches touches natively). On iOS it needs a JS→native "user touched" call or a window gesture recogniser.
 - Apple Watch: compiles (see "Apple Watch" above), not yet run on a watch.
 
 ## Signing and accounts
 
 - **Bundle / package id `app.simpleswing`** is a placeholder. It's permanent after the first store upload, so confirm it (a reverse domain you own) beforehand.
-- **Play upload key:** `~/.android/simpleswing-upload.jks` on the Linux VM, with credentials in `~/.gradle/gradle.properties`. **Back both up together.** Only `bundleRelease` uses it.
+- **Play upload key:** `~/.android/simpleswing-upload.jks` on the Linux VM (**not on the Mac**: copy it over, or make a new one, which is fine until the first Play upload), with credentials in `~/.gradle/gradle.properties`. **Back both up together.** Only `bundleRelease` uses it.
 - **Apple team:** `ios.appleTeamId` in `app.json` is `6K7DNADH2C`, the free Personal Team (device builds expire after 7 days). Change it to the paid team's id once the Apple Developer account exists.
-  - **To check on the first device build:** the phone and watch both request the HealthKit entitlement (`app.json` `ios.entitlements`, `targets/watch/expo-target.config.js`). If a free team can't sign HealthKit, signing fails there; the phone only needs it for the optional `startWatchApp`, so it could be dropped from the phone for free-team builds.
+  - **HealthKit is the watch's only** (2026-12-17): the iPhone app no longer has the entitlement or the Health purpose strings (it never used HealthKit, and App Review rejects an unused HealthKit capability). The watch target keeps both (`targets/watch/expo-target.config.js`, `Info.plist`).
 - **No store accounts yet.**
   - **Apple Developer** (US$99/yr): needed for TestFlight and the App Store. Apply for the Small Business Program too.
   - **Google Play** (US$25): a new personal account must run a closed test with 12 testers for 14 days before production. Start that about 3 weeks before launch.
@@ -394,3 +393,8 @@ Free Personal Team signing works (HealthKit included) for the phone app; the wat
 6. **Purchases.** A £14.99 lifetime unlock via `expo-iap`. The free tier allows 3 auto-saves per session; `src/lib/trigger-quota.ts` is ready to wire to `SwingCapture.setAutoTrigger`.
 7. **Watch.** Pair the OnePlus Watch 2R through OHealth and install `wear/` over wireless ADB. Then tune `SwingDetector` on real swings, including its tempo (top and takeaway against the slow-motion clip), and check the clock alignment (log: `Wrist swing peak … one-way … ms`). Apple Watch (WCSession plus a HealthKit workout) on the Mac.
 8. **Store listing:** drafts in `docs/release/store-listing.md`; privacy and support pages in `site/` (fill in the developer name and contact email, host on GitHub Pages). Then screenshots, and closed and TestFlight betas. Open the Play account early: a new personal account needs a 14-day closed test with 12 testers.
+
+## Simulator testing (2026-12-17)
+
+- **iPhone 17 simulator (iOS 27.3, Release build):** launches; the camera/microphone screen reads right; with access granted, Capture reports "This device has no camera of that kind" (no camera in the simulator) without crashing. The simulator can't be tapped from the command line here (Homebrew refuses the `facebook/fb` tap for `idb`), so screens past the first-run sheet weren't driven.
+- **Apple Watch Ultra simulator (watchOS 27.3), paired:** the watch app installs and launches to the SAVE screen with "Connecting…"; its WCSession activates, sees the phone app as reachable and sends `hello`. Swing sensing logs "No device motion" (the simulator has no motion sensor), so the HealthKit prompt isn't reached there. The phone-side WCSession never gets a session state when the two apps are installed separately with `simctl`, so the full phone ↔ watch round trip needs a real watch (or a run from Xcode).

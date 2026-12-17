@@ -2,6 +2,7 @@ import AVFoundation
 import AVKit
 import ExpoModulesCore
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 
 /// Live preview, letterboxed ("contain") so the golfer box maps 1:1 like on Android. Also turns the
 /// volume buttons (and Bluetooth camera remotes) into a SAVE on iOS 17.2+.
@@ -13,6 +14,8 @@ class SwingCaptureView: ExpoView {
   private let previewLayer = AVCaptureVideoPreviewLayer(session: CaptureEngine.shared.session)
   private var observers: [NSObjectProtocol] = []
   private var geometryObservation: NSKeyValueObservation?
+  /// Any finger on the screen, anywhere in the app (the Capture tab stays mounted behind the others).
+  private let touchWatcher = TouchWatcher { CaptureEngine.shared.noteTouch() }
 
   required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
@@ -43,6 +46,12 @@ class SwingCaptureView: ExpoView {
 
   deinit {
     observers.forEach(NotificationCenter.default.removeObserver)
+  }
+
+  override func willMove(toWindow newWindow: UIWindow?) {
+    super.willMove(toWindow: newWindow)
+    touchWatcher.view?.removeGestureRecognizer(touchWatcher)
+    newWindow?.addGestureRecognizer(touchWatcher)
   }
 
   override func didMoveToWindow() {
@@ -92,5 +101,32 @@ class SwingCaptureView: ExpoView {
       default: connection.videoOrientation = .portrait
       }
     }
+  }
+}
+
+/**
+ Reports every touch on the window it's attached to and never recognises, so it can't cancel, delay or
+ steal a touch from the views underneath. The microphone hears screen taps (-30 to -50 dB), so the
+ engine ignores impact sounds for a moment after one, like Android's window touch hook.
+ */
+private final class TouchWatcher: UIGestureRecognizer, UIGestureRecognizerDelegate {
+  private let onTouch: () -> Void
+
+  init(onTouch: @escaping () -> Void) {
+    self.onTouch = onTouch
+    super.init(target: nil, action: nil)
+    cancelsTouchesInView = false
+    delaysTouchesBegan = false
+    delaysTouchesEnded = false
+    delegate = self
+  }
+
+  override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+    onTouch()
+    state = .failed
+  }
+
+  func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+    true
   }
 }

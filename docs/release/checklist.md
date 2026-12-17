@@ -1,6 +1,6 @@
 # SimpleSwing launch checklist (v1.0)
 
-_Drafted 2026-10-16. Store rules were checked against Google and Apple help pages on that date. Anything marked
+_Drafted 2026-10-16, code items refreshed 2026-12-17. Store rules were checked against Google and Apple help pages on that date. Anything marked
 **verify** wasn't confirmed from an official source. Related files:_
 
 - [`store-listing.md`](store-listing.md)
@@ -45,14 +45,16 @@ committed and present in the release build._
   - Notes and tags in that folder are excluded too.
   - Verify with `bmgr` after `prebuild --clean`.
 - [x] **Large screens (Android 17 ready).** No orientation opt-out any more: phones lock to portrait at runtime, screens 600 dp and wider rotate freely with landscape layouts and upright landscape clips (STATUS.md "Large screens and rotation"). Still to check on a tablet or foldable emulator, and on the iPad.
-- [ ] **Pairing code** shipped on Android **and** iOS. The privacy policy and support page describe it.
+- [x] **Pairing code** shipped on Android **and** iOS (`PeerProtocol.swift` / `PeerLink.swift`). The privacy policy and support page describe it.
 - [x] **iOS privacy manifest added** (`ios.privacyManifests` in `app.json`: file timestamps, `UserDefaults`, disk space). After `npx expo prebuild -p ios`, confirm the aggregated `PrivacyInfo.xcprivacy` carries it.
 - [x] **16 KB page size verified.** The release build's native libraries are 16 KB-aligned (Play requires it for apps targeting Android 15+; checked with `check_elf_alignment`-style inspection of the AAB).
 - [x] **Xcode 26.4+ requirement.** App Store uploads need Xcode 26.4+ / the iOS 26 SDK; the EAS image is pinned to one that has it (see B.6).
 - [x] **`ACTIVITY_RECOGNITION` blocked** on the phone (`app.json` `blockedPermissions`), matching the watch, which never declared it.
-- [x] **iOS HealthKit entitlement + purpose strings added** for the Apple Watch golf workout (`NSHealthShareUsageDescription`, `NSHealthUpdateUsageDescription`; nothing is written to Health).
+- [x] **HealthKit on the watch only** (2026-12-17): the watch target has the entitlement and purpose strings for its golf workout (nothing is written to Health). The iPhone app no longer declares HealthKit: it never used it, and App Review rejects an unused HealthKit capability.
 - [ ] **Bundle id decision** (see B.4) before any upload.
-- [ ] **Wear notification permission (check).** Android 13+ hides FGS notifications without `POST_NOTIFICATIONS`. The service still runs, but check whether the watch should request it so users can see the sensing notice.
+- [x] **Wear notification permission** (2026-12-17): `POST_NOTIFICATIONS` is declared and asked for once, when sensing first starts, so Wear OS 4+ shows the "Watching for your swings" notice. Refused, sensing still runs.
+- [x] **iOS screen taps don't trigger auto-save** (2026-12-17): impact sounds are ignored for 1.5 s after a touch, as on Android.
+- [x] **Frame-rate choices match the camera** (2026-12-17): the normal-speed option shows the camera's real rate (30 on many phones), and only missing slow-motion rates are greyed out.
 - [ ] **Paywall:** not for 1.0 unless pricing is decided. If added later, see the "If purchases ship" sections in the other two files.
 
 ---
@@ -142,7 +144,7 @@ npx eas-cli@latest build -p ios --profile production     # cloud Mac build
 npx eas-cli@latest submit -p ios --latest                 # uploads to App Store Connect / TestFlight
 ```
 
-- **Compile errors are expected.** The Swift has **never been compiled** (`STATUS.md`), so expect several EAS round trips of 10–20 min each. A Mac (or a rented cloud Mac) makes this much faster.
+- **The Swift compiles** (Xcode 27.2+, 2026-12-07) and the app has run on an iPhone and an iPad (2026-12-15). Building and uploading from this Mac with Xcode (Product → Archive) works as well as EAS once the paid team is set.
 - **Xcode 26.4+ is required.** App Store uploads must be built with Xcode 26.4+ / the iOS 26 SDK. EAS's default image for SDK 57 should satisfy this (**verify** the image in the build log).
 - **The first device test still needs a real device.** The camera, microphone and high-fps formats can't be tested in the Simulator.
   - Without a Mac: install the build through **TestFlight internal testing** on your partner's iPhone and your iPad.
@@ -151,6 +153,7 @@ npx eas-cli@latest submit -p ios --latest                 # uploads to App Store
 
 ### B.7 Back up the upload key (do this today)
 
+- **The key isn't on the Mac yet** (2026-12-17): copy it from the VM, or, since nothing has been uploaded to Play, make a new one. Either way the Wear app must use the same key.
 - Copy `~/.android/simpleswing-upload.jks` **and** `~/.gradle/gradle.properties` (or the four `SIMPLESWING_UPLOAD_*` values) to two places off the VM: a password manager plus an encrypted USB stick or cloud drive.
 - With **Play App Signing** (default for new apps), Google holds the app signing key. A lost *upload* key can be reset through Play support, but it takes days and blocks updates.
 - The Wear app uses the same key.
@@ -267,5 +270,5 @@ Run the full pass on a **release** build (Play internal track AAB / TestFlight b
 2. **Contact email and name** for the public listings and site.
 3. **Play account type:** personal (12 testers × 14 days) or organisation (D-U-N-S, reportedly exempt)?
 4. **Health apps declaration:** "no health features" or "Activity and fitness"? See `privacy-declarations.md` §2.3.
-5. **Ship multicam and the Wear app in 1.0?** On iOS, multicam is uncompiled. The Wear app hasn't run on a watch yet. Either can be left out of 1.0 and its listing section removed.
+5. **Ship multicam and the watch apps in 1.0?** iOS multicam compiles but hasn't had a two-device run. The Wear OS app has run on a watch; the Apple Watch app has only run in the simulator. Any of these can be left out of 1.0 and its listing section removed.
 6. **Pricing:** stays free for 1.0? If not, the listing, labels and review notes all need the "if purchases ship" changes.
